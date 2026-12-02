@@ -1,0 +1,113 @@
+/* HID-HOP site: shared by every page.
+
+   Colours come off the real board: white solder mask, the magenta mascot,
+   gold edge fingers, black silkscreen. The dark theme is the same board
+   turned over: black mask, the same magenta and gold lifted enough to read.
+
+   Light is the default. Dark is a choice the visitor makes with the button
+   in the header; site.js remembers it. */
+:root {
+  --board: #fbfbfd;
+  --mask: #eeeef4;
+  --card: #ffffff;
+  --ink: #17131f;
+  --soft: #5a5466;
+  --hop: #c51bd8;
+  --deep: #6a2bd9;
+  --gold: #b8912a;
+  --line: #dcdbe6;
+  --yes: #0b6b47;
+  --part: #8a5a00;
+  --no: #b3243c;
+  --beat: 0.652s;            /* one beat at 92 BPM */
+  --display: "Bungee", "Arial Black", Impact, sans-serif;
+  --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --board: #131019;
+  --mask: #221d2d;
+  --card: #1b1724;
+  --ink: #f3f0fa;
+  --soft: #b4adc6;
+  --hop: #e877f5;
+  --deep: #b9a0ff;
+  --gold: #dcb858;
+  --line: #342d43;
+  --yes: #58d6a2;
+  --part: #f0b24a;
+  --no: #ff8296;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--board); color: var(--ink);
+  font: 1.0625rem/1.55 var(--body);
+}
+a { color: var(--deep); text-underline-offset: 0.15em; }
+a:hover { color: var(--hop); }
+:focus-visible { outline: 3px solid var(--hop); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
+
+/* ---------- header ---------- */
+header.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; padding: 1.1rem 0; }
+.wordmark { font: 1.35rem/1 var(--display); color: var(--ink); text-decoration: none; letter-spacing: 0.01em; }
+nav.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.4rem; }
+nav.top a { color: var(--ink); text-decoration: none; font-weight: 700; }
+nav.top a:hover, nav.top a[aria-current="page"] { color: var(--hop); }
+.theme-toggle {
+  font: 700 0.85rem var(--body); background: transparent; color: var(--soft);
+  border: 1px solid var(--line); border-radius: 2rem; padding: 0.3rem 0.8rem; cursor: pointer;
+}
+.theme-toggle:hover { color: var(--hop); border-color: var(--hop); }
+
+/* ---------- page top ---------- */
+h1 { font: clamp(2.3rem, 5.6vw, 4.4rem)/0.98 var(--display); margin: 0 0 1.3rem; letter-spacing: -0.005em; }
+h1 span { display: block; }
+h1 .two { color: var(--hop); }
+.lede { font-size: 1.25rem; max-width: 34rem; margin: 0 0 1.6rem; }
+.facts { list-style: none; padding: 0; margin: 0 0 1.8rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.6rem; font-weight: 700; }
+.facts li::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; background: var(--hop); margin-right: 0.55rem; transform: rotate(45deg) translateY(-1px); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+.btn { display: inline-block; padding: 0.8rem 1.25rem; border-radius: 0.6rem; font-weight: 700; text-decoration: none; border: 2px solid var(--ink); color: var(--ink); background: transparent; }
+.btn.primary { background: var(--ink); color: var(--board); }
+.btn:hover { border-color: var(--hop); color: var(--hop); }
+.btn.primary:hover { background: var(--hop); border-color: var(--hop); color: var(--board); }
+.page-top { padding: 2.5rem 0 3rem; }
+.page-top h1 { font-size: clamp(2rem, 4.6vw, 3.4rem); max-width: 50rem; }
+.page-top .lede { max-width: 42rem; }
+
+/* ---------- sections ---------- */
+section { padding: 3.2rem 0; border-top: 1px solid var(--line); }
+h2 { font: clamp(1.5rem, 3vw, 2.1rem)/1.1 var(--display); margin: 0 0 0.6rem; }
+.intro { max-width: 40rem; color: var(--soft); margin: 0 0 2rem; }
+h3 { font: 700 1.15rem/1.25 var(--body); margin: 0 0 0.3rem; }
+.prose p { max-width: 40rem; }
+.note { border-left: 4px solid var(--gold); padding: 0.2rem 0 0.2rem 1rem; max-width: 40rem; color: var(--soft); }
+
+.more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+.more > * { min-width: 0; }
+.more p { margin: 0 0 0.6rem; color: var(--soft); }
+
+/* Two things side by side that a visitor chooses between. */
+.pair-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; }
+.pair-cards > * { min-width: 0; }
+.cardbox { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--ink); border-radius: 0 0 0.6rem 0.6rem; padding: 1.2rem 1.3rem 1.3rem; }
+.cardbox.pro { border-top-color: var(--hop); }
+.cardbox h3 { font: 1.25rem/1.15 var(--display); margin-bottom: 0.5rem; }
+.cardbox .price { font-weight: 700; margin: 0 0 0.7rem; }
+.cardbox .price small { font-weight: 400; color: var(--soft); }
+.cardbox ul { margin: 0; padding-left: 1.1rem; color: var(--soft); }
+.cardbox li { margin: 0.3rem 0; }
+
+footer { border-top: 4px solid var(--ink); padding: 2rem 0 3rem; margin-top: 1rem; color: var(--soft); font-size: 0.95rem; }
+footer p { max-width: 46rem; margin: 0 0 0.6rem; }
+footer nav a { margin-right: 1.2rem; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (max-width: 52rem) {
+  .more, .pair-cards { grid-template-columns: 1fr; }
+  nav.top { gap: 0.3rem 1rem; }
+}
