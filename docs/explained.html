@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How HID-HOP protects you</title>
+<link rel="icon" href="images/hopguy.png">
+<script>try{if(localStorage.getItem("hidhop-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
+<style>
+  :root{
+    --bg:#f7f5fb; --card:#fff; --ink:#1b1428; --muted:#62597a; --line:#e3dcef;
+    --p:#7d2ae8; --p2:#c03df2; --pSoft:#f1e8ff;
+    --ok:#06704b; --okSoft:#def5ea; --warn:#9a5200; --warnSoft:#fff0d9; --no:#b3243c; --noSoft:#fde4e9;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  html[data-theme="dark"]{ color-scheme:dark }
+  @media all{
+    html[data-theme="dark"]{ --bg:#110c1b; --card:#1a1429; --ink:#efe9fa; --muted:#a69dbf; --line:#2d2445;
+      --pSoft:#291b47; --okSoft:#10332a; --warnSoft:#38290f; --noSoft:#3a1520;
+      --p:#b58cff; --no:#ff7a90; --ok:#4fd6a0; --warn:#f0a43c; }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,system-ui,"Segoe UI",sans-serif}
+  code,.mono{font-family:var(--mono);font-size:.88em}
+  b{font-weight:700}
+
+  .layout{display:grid;grid-template-columns:250px 1fr;max-width:1320px;margin:0 auto}
+  nav.toc{position:sticky;top:0;height:100vh;padding:28px 18px;border-right:1px solid var(--line);overflow:auto}
+  nav.toc img{width:84px;display:block;margin:0 0 8px}
+  nav.toc .brand{font-weight:800;font-size:18px;margin-bottom:18px}
+  nav.toc a{display:flex;gap:10px;padding:7px 10px;border-radius:10px;color:var(--muted);text-decoration:none;font-size:15px}
+  nav.toc a span{font-variant-numeric:tabular-nums;color:var(--p);font-weight:800;width:18px}
+  nav.toc .theme-toggle{margin:14px 10px 0;font:700 13px inherit;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+  nav.toc .theme-toggle:hover{color:var(--p);border-color:var(--p)}
+  nav.toc a.on{background:var(--pSoft);color:var(--ink);font-weight:650}
+  main{padding:34px 44px 80px;min-width:0}
+  @media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)} main{padding:20px}
+    nav.toc{display:flex;position:sticky;top:0;height:auto;overflow-x:auto;padding:8px;gap:4px;border-right:0;border-bottom:1px solid var(--line);background:var(--bg);z-index:5}
+    nav.toc img,nav.toc .brand{display:none} nav.toc a{white-space:nowrap}
+    .hero{grid-template-columns:1fr!important;gap:12px}.hero img{width:130px!important}.hero h1{font-size:30px!important}
+    nav.toc{min-width:0}}
+  @media (max-width:700px){
+    .bytes{height:auto;flex-wrap:wrap;gap:2px}.bytes div{flex:1 1 28%!important;min-height:46px;border-radius:6px}
+    .perf .r{grid-template-columns:1fr 80px}.perf .r span:first-child{grid-column:1 / -1}
+    .tl .pin,.tl .cap{font-size:11px}
+    table.t,table.t tbody,table.t tr,table.t td{display:block;width:auto!important}
+    table.t tr:first-child{display:none}
+    table.t tr{margin-bottom:10px}
+    table.t td{border:1px solid var(--line)!important;border-radius:0!important}
+    table.t td:first-child{border-radius:12px 12px 0 0!important}
+    table.t td:last-child{border-radius:0 0 12px 12px!important}
+  }
+
+  .hero{display:grid;grid-template-columns:200px 1fr;gap:30px;align-items:center;margin-bottom:26px}
+  .hero img{width:200px;filter:drop-shadow(0 14px 28px rgba(125,42,232,.35));animation:bob 5s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(-8px) rotate(-2deg)}}
+  .hero h1{font-size:40px;line-height:1.1;margin:0 0 12px;letter-spacing:-.02em}
+  .hero p{margin:0;color:var(--muted);font-size:19px;max-width:720px}
+
+  section.ch{padding-top:30px;margin-top:30px;border-top:1px solid var(--line)}
+  .kicker{font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--p)}
+  h2{font-size:30px;margin:4px 0 14px;letter-spacing:-.015em;line-height:1.2}
+  h3{font-size:18px;margin:0 0 10px}
+  p{max-width:800px}
+
+  .guard{display:grid;grid-template-columns:76px 1fr;gap:14px;align-items:center;margin:18px 0}
+  .guard img{width:76px}
+  .bubble{position:relative;background:var(--card);border:2px solid var(--p);border-radius:18px;padding:12px 16px;font-weight:550;max-width:780px}
+  .bubble::before{content:"";position:absolute;left:-12px;top:22px;border:10px solid transparent;border-right:12px solid var(--p);border-left:0}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;margin:18px 0}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media (max-width:1100px){.g2,.g3{grid-template-columns:1fr}}
+
+  .why{border-left:4px solid var(--p);background:var(--pSoft);border-radius:0 14px 14px 0;padding:12px 16px;margin:14px 0;max-width:800px}
+  .why b{color:var(--p)}
+  .term{font-weight:700}
+
+  .bytes{display:flex;height:64px;border-radius:12px;overflow:hidden;margin:10px 0 6px;font-size:13px}
+  .bytes div{display:flex;flex-direction:column;justify-content:center;align-items:center;color:#fff;font-weight:700;text-align:center;line-height:1.2;padding:0 4px;min-width:34px}
+  .bytes small{font-weight:500;opacity:.85}
+  .b1{background:#5b2bc4}.b2{background:#8a3ff0}.b3{background:#b25cf0}.b4{background:#a3449f}.b5{background:#3f8fd6}.b7{background:#6d6a85}
+
+  .demo{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:22px;margin:20px 0}
+  .demo .tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#fff;background:#7d2ae8;border-radius:999px;padding:3px 10px;margin-bottom:8px}
+  .hex{font-family:var(--mono);font-size:13px;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 10px;color:var(--muted)}
+  .hex mark{background:var(--noSoft);color:var(--no);border-radius:3px}
+  input[type=text]{width:100%;font:15px var(--mono);padding:10px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+  input[type=text]:focus{outline:none;border-color:var(--p)}
+  button.b{all:unset;cursor:pointer;display:inline-block;padding:9px 16px;border-radius:999px;font-weight:700;font-size:15px;background:var(--pSoft);color:var(--p);margin:4px 6px 4px 0}
+  button.b.main{background:linear-gradient(135deg,#7d2ae8,#c03df2);color:#fff}
+  button.b:focus-visible,input:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+  button.b.bad{background:var(--noSoft);color:var(--no)}
+  .verdict{display:inline-flex;gap:8px;align-items:center;font-weight:800;padding:8px 14px;border-radius:12px;margin-top:6px}
+  .verdict.ok{background:var(--okSoft);color:var(--ok)}
+  .verdict.no{background:var(--noSoft);color:var(--no)}
+  .verdict.idle{background:var(--bg);color:var(--muted)}
+  label.l{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+
+  pre.http{font:13px/1.55 var(--mono);background:#0f0b18;color:#e7defa;border-radius:14px;padding:14px 16px;overflow:auto;margin:6px 0;white-space:pre-wrap;word-break:break-all;min-height:200px}
+  pre.http .k{color:#c59bff}
+  pre.http .chg{background:#5c1630;color:#ffb3c4;border-radius:3px}
+  .ladder{list-style:none;padding:0;margin:0;counter-reset:s}
+  .ladder li{counter-increment:s;display:grid;grid-template-columns:30px 1fr 24px;gap:8px;align-items:center;padding:7px 10px;border-radius:10px;margin:4px 0;background:var(--bg);font-size:15px;transition:.3s}
+  .ladder li::before{content:counter(s);font-weight:800;color:var(--muted);text-align:center}
+  .ladder li.pass{background:var(--okSoft)} .ladder li.pass::after{content:"✓";color:var(--ok);font-weight:900}
+  .ladder li.fail{background:var(--noSoft);font-weight:700} .ladder li.fail::after{content:"✕";color:var(--no);font-weight:900}
+  .ladder li.skip{opacity:.35}
+
+  .flow{display:grid;gap:10px;counter-reset:f}
+  .flow .st{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}
+  .flow .st i{font-style:normal;counter-increment:f;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--pSoft);color:var(--p);font-weight:900}
+  .flow .st i::before{content:counter(f)}
+  .flow .st div{padding-top:9px}
+  .who{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-right:6px}
+  .w-site{background:#dceafe;color:#1f5bb0}.w-hop{background:var(--pSoft);color:var(--p)}.w-ph{background:#d9f3ec;color:#0b7a55}
+  html[data-theme="dark"] .w-site{background:#172a48;color:#8fbaff} html[data-theme="dark"] .w-ph{background:#12352b;color:#6fe0b6}
+
+  .derive{display:grid;grid-template-columns:1fr 60px 1.2fr 60px 1fr;align-items:center;gap:6px;margin:10px 0}
+  .box{border:2px solid var(--line);border-radius:14px;padding:12px;text-align:center;background:var(--card);font-size:15px}
+  .box.secret{border-color:var(--p);background:var(--pSoft)}
+  .box small{display:block;color:var(--muted);font-size:13px}
+  .arr{text-align:center;font-size:26px;color:var(--p)}
+  @media (max-width:1100px){.derive{grid-template-columns:1fr}.arr{transform:rotate(90deg)}}
+
+  table.t{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:15px}
+  table.t th{text-align:left;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 12px}
+  table.t td{background:var(--card);padding:12px;vertical-align:top;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  table.t td:first-child{border-left:1px solid var(--line);border-radius:12px 0 0 12px;font-weight:650;width:30%}
+  table.t td:last-child{border-right:1px solid var(--line);border-radius:0 12px 12px 0}
+  .pill{display:inline-block;font-weight:800;font-size:13px;padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .pill.ok{background:var(--okSoft);color:var(--ok)} .pill.part{background:var(--warnSoft);color:var(--warn)} .pill.no{background:var(--noSoft);color:var(--no)} .pill.next{background:var(--pSoft);color:var(--p)}
+
+  .perf{display:grid;gap:12px;margin:12px 0}
+  .perf .r{display:grid;grid-template-columns:190px 1fr 80px;gap:12px;align-items:center;font-size:15px}
+  .perf .bar{height:26px;border-radius:8px;background:var(--p)}
+  .perf .v{font-weight:800;font-variant-numeric:tabular-nums}
+
+  .tl{position:relative;height:130px;margin:16px 6px}
+  .tl .base{position:absolute;left:0;right:0;top:60px;height:4px;background:var(--line);border-radius:4px}
+  .tl .seg{position:absolute;top:52px;height:20px;border-radius:10px}
+  .tl .pin{position:absolute;top:0;transform:translateX(-50%);text-align:center;font-size:13px;font-weight:700;white-space:nowrap}
+  .tl .pin i{display:block;width:2px;height:46px;margin:4px auto 0;background:var(--ink);opacity:.35}
+  .tl .cap{position:absolute;top:84px;transform:translateX(-50%);font-size:13px;font-weight:800;white-space:nowrap;padding:3px 10px;border-radius:999px}
+
+  .chk{list-style:none;padding:0;margin:0}
+  .chk li{padding:8px 12px 8px 38px;position:relative;border-radius:10px;margin:5px 0}
+  .chk li::before{position:absolute;left:12px;font-weight:900}
+  .chk li.y{background:var(--okSoft)} .chk li.y::before{content:"✓";color:var(--ok)}
+  .chk li.n{background:var(--noSoft)} .chk li.n::before{content:"✕";color:var(--no)}
+  .chk li.w{background:var(--warnSoft)} .chk li.w::before{content:"!";color:var(--warn)}
+  .chk li.nx{background:var(--pSoft)} .chk li.nx::before{content:"→";color:var(--p)}
+  .stat{border-radius:16px;background:var(--pSoft);padding:16px;text-align:center}
+  .stat .n{font-size:36px;font-weight:900;color:var(--p);line-height:1.1}
+  .stat .t{font-size:14px;color:var(--muted)}
+  .foot{color:var(--muted);font-size:14px;margin-top:40px}
+
+  .steps{display:grid;gap:10px;margin:12px 0}
+  .lk{display:grid;grid-template-columns:110px 230px 1fr;gap:14px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:15px}
+  .lk .yr{font-weight:800;color:var(--muted)}
+  .lk span{grid-column:2}
+  .lk b{grid-column:2;grid-row:1}
+  .lk span{grid-row:2}
+  .lk em{grid-column:3;grid-row:1 / span 2;font-style:normal;background:var(--noSoft);border-radius:12px;padding:10px 12px}
+  .lk.good em{background:var(--okSoft)}
+  .lk.good{border-color:var(--ok)}
+  @media (max-width:1100px){.lk{grid-template-columns:1fr}.lk b,.lk span,.lk em{grid-column:1;grid-row:auto}}
+  .news{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--no);border-radius:14px;padding:14px 16px}
+  .news.good{border-left-color:var(--ok)}
+  .news .when{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .news p{font-size:15px;margin:6px 0}
+  .news small,.stat small{color:var(--muted);font-size:12px}
+  details.src{margin-top:16px;font-size:14px;color:var(--muted)}
+  details.src summary{cursor:pointer;font-weight:700}
+  details.src a{color:var(--p)}
+  input[type=range]{accent-color:var(--p);margin:4px 0 12px}
+
+  .legend2{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:6px}
+  .legend2 i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .cap2{font-size:15px;margin:6px 0}
+  .cap2 small{color:var(--muted);font-size:12px}
+  .ratio{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700;margin:10px 0}
+  .ratio span{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+  .ratio b{background:var(--pSoft);color:var(--p);border-radius:10px;padding:6px 12px}
+  #tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:9;max-width:260px}
+</style>
+</head>
+<body>
+<div id="tip"></div>
+<div class="layout">
+<nav class="toc">
+  <img src="images/hopguard.png" alt="">
+  <div class="brand">HID-HOP, explained</div>
+  <a href="./"><span>&larr;</span>HID-HOP home</a>
+  <a href="sticks.html"><span>&#9670;</span>The sticks</a>
+  <a href="#c0"><span>★</span>It's math, not fear</a>
+  <a href="#c1"><span>1</span>Signatures, not secrets</a>
+  <a href="#c2"><span>2</span>One key per website</a>
+  <a href="#c3"><span>3</span>Button, PIN, and guessing</a>
+  <a href="#c4"><span>4</span>Signing every request</a>
+  <a href="#c5"><span>5</span>The activity log</a>
+  <a href="#c6"><span>6</span>Face ID and the phone</a>
+  <a href="#c7"><span>7</span>Who can beat it?</a>
+  <a href="#c8"><span>8</span>The evidence</a>
+  <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
+</nav>
+
+<main>
+  <header class="hero">
+    <img src="images/hopguard.png" alt="HOP Guard, the HID-HOP security key">
+    <div>
+      <h1>How HID-HOP protects you</h1>
+      <p>Meet HOP Guard. He <b>is</b> your HID-HOP, the USB security key. This guide explains how he works,
+      lets you run the real cryptography in your browser and try to break it, shows what has been
+      tested on hardware, and what is still being finished. Every claim about HID-HOP comes from its firmware and app source; every outside statistic lists its source.</p>
+    </div>
+  </header>
+
+  <!-- 0 -->
+  <section class="ch" id="c0">
+    <div class="kicker">Before we start</div>
+    <h2>You're not the target. Your password is.</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Nobody has to pick you. Attackers don't hunt people; they run lists. When trying costs almost nothing, everyone gets tried. That isn't fear. It's math.</div></div>
+
+    <p>The most common reason people give for skipping security is "I'm not important enough to be a target." That was a reasonable thought when attacks were done by hand. Today they're done by software that tries <b>stolen passwords against millions of accounts at once</b>, for close to nothing per attempt. The attacker doesn't need to know who you are. They need your email and password to be on a list, and odds are, they already are.</p>
+
+    <div class="g3">
+      <div class="stat"><div class="n">17.8 B</div><div class="t">breach records (an email counts once per breach), across 1,049 breached sites<br><small>Have I Been Pwned, Nov 2026</small></div></div>
+      <div class="stat"><div class="n">41%</div><div class="t">of successful logins by <i>people</i>, on sites behind Cloudflare, used a password that had already leaked<br><small>Cloudflare, 2025</small></div></div>
+      <div class="stat"><div class="n">95%</div><div class="t">of login attempts using leaked passwords, on sites behind Cloudflare, came from bots<br><small>Cloudflare, 2025</small></div></div>
+    </div>
+
+    <div class="demo">
+      <span class="tag">Do the math yourself</span>
+      <h3>How likely is it that at least one of your passwords has leaked?</h3>
+      <p style="font-size:15px;color:var(--muted);margin-top:0">These are <b>your</b> assumptions, not measurements. Move them and watch what happens. The formula is the same one used for any repeated small risk: <code>1 − (1 − p)<sup>accounts × years</sup></code>.</p>
+      <div class="g2">
+        <div>
+          <label class="l">Online accounts you have: <b id="m-a-v"></b></label>
+          <input type="range" id="m-a" min="5" max="200" value="80" style="width:100%">
+          <label class="l">Chance any one site leaks its passwords in a year: <b id="m-p-v"></b></label>
+          <input type="range" id="m-p" min="1" max="50" value="5" style="width:100%">
+          <label class="l">Years: <b id="m-y-v"></b></label>
+          <input type="range" id="m-y" min="1" max="15" value="5" style="width:100%">
+          <label class="l" style="display:flex;gap:8px;align-items:center;margin-top:10px;text-transform:none;letter-spacing:0;font-size:15px">
+            <input type="checkbox" id="m-r" checked> I reuse a password on some sites <span style="color:var(--muted)">(65% of Americans surveyed in 2019 did)</span></label>
+        </div>
+        <div style="text-align:center">
+          <svg viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
+            <circle cx="100" cy="100" r="80" fill="none" stroke="var(--line)" stroke-width="22"/>
+            <circle id="m-arc" cx="100" cy="100" r="80" fill="none" stroke="var(--no)" stroke-width="22" stroke-linecap="round"
+              stroke-dasharray="0 503" transform="rotate(-90 100 100)" style="transition:stroke-dasharray .4s"/>
+            <text id="m-pct" x="100" y="108" text-anchor="middle" font-size="36" font-weight="900" fill="var(--ink)"></text>
+          </svg>
+          <p id="m-say" style="font-weight:650;margin:6px auto 0;max-width:340px"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="demo">
+      <span class="tag">The attacker's math</span>
+      <h3>Why "not worth targeting" doesn't apply to automation</h3>
+      <div class="g2">
+        <div>
+          <label class="l">Stolen email + password pairs tried: <b id="k-n-v"></b></label>
+          <input type="range" id="k-n" min="3" max="9" step="1" value="7" style="width:100%">
+          <label class="l">Share that still work somewhere: <b id="k-s-v"></b></label>
+          <input type="range" id="k-s" min="1" max="20" value="1" style="width:100%">
+          <p style="font-size:14px;color:var(--muted)">Measured success rates for this kind of "credential stuffing" run from 0.1% to 2% (Shape Security, 2017).</p>
+        </div>
+        <div style="display:grid;place-items:center;text-align:center">
+          <div><div style="font-size:52px;font-weight:900;color:var(--no);line-height:1" id="k-out"></div>
+          <div style="color:var(--muted)">accounts opened, and the attacker never had to know who any of those people were</div></div>
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin-top:32px">How often is <i>your</i> account tried?</h3>
+    <p>The honest answer starts with a gap: <b>no one publishes a per-person count.</b> What is measured is how many people are online, how many attacks big providers block, and what happens to accounts once they leak. Here is each measured piece, and the arithmetic that connects them.</p>
+
+    <div class="card">
+      <h3>Step 1 · Who is online</h3>
+      <div class="g2" style="align-items:center">
+        <div>
+          <svg id="pp-people" viewBox="0 0 400 100" width="100%" role="img" aria-label="100 people, 76 of them online"></svg>
+          <div class="legend2"><span><i style="background:var(--p)"></i>online</span><span><i style="background:var(--line)"></i>offline</span><span style="color:var(--muted)">each figure ≈ 83 million people</span></div>
+        </div>
+        <div>
+          <div class="stat" style="margin-bottom:10px"><div class="n">8.3 B</div><div class="t">people in the world, mid-2026 (UN projection)</div></div>
+          <div class="stat"><div class="n">6.3 B</div><div class="t">of them online: 76% (ITU, November 2026)</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Step 2 · How many attacks a single provider blocks</h3>
+      <div class="g2" style="align-items:center">
+        <div style="text-align:center">
+          <div style="font-size:54px;font-weight:900;color:var(--p);font-variant-numeric:tabular-nums;line-height:1.1" id="pp-count">0</div>
+          <div style="color:var(--muted)">password attacks Microsoft would have blocked <b>since you opened this page</b>, at its reported rate of 7,000 per second</div>
+        </div>
+        <div>
+          <p style="font-size:16px;margin-top:0">That's one company. Microsoft reported more than <b>600 million identity attacks a day</b> against its business sign-in system (Entra ID), over 99% of them password-based (Digital Defense Report 2024, covering mid-2023 to mid-2024). That system had about <b>610 million monthly users</b> (Microsoft, 2023).</p>
+          <div class="ratio"><span>600 M attacks/day</span><span>÷</span><span>≈ 610 M users</span><span>=</span><b>≈ 1 per user per day</b></div>
+          <p style="font-size:14px;color:var(--muted)">A rough average only: the two figures come from slightly different years, and an "attack" isn't necessarily one login try against one account. Microsoft hasn't published a per-day count since.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Step 3 · But it isn't spread evenly, and that's the point</h3>
+      <p style="font-size:16px;margin-top:0">An average of "about one a day" hides how attacks really work: attackers start from lists of leaked accounts. Three measurements show the concentration:</p>
+      <div class="g3">
+        <div>
+          <svg id="pp-spray" viewBox="0 0 200 200" width="100%" role="img" aria-label="85 of 100 targeted usernames were already in leaks"></svg>
+          <p class="cap2"><b>85 of every 100</b> usernames targeted by password spraying were <b>already in known leaks</b>, on average about 3 leaks each.<br><small>Microsoft MDDR 2025</small></p>
+        </div>
+        <div>
+          <svg id="pp-honey" viewBox="0 0 200 200" width="100%" role="img" aria-label="Of 100 leaked accounts, 90 were accessed by strangers and 36 hijacked"></svg>
+          <p class="cap2">Researchers leaked <b>100 test Gmail accounts</b>. Within 7 months, strangers accessed <b>90</b>, and <b>36</b> were hijacked (password changed).<br><small>Onaolapo, Mariconti &amp; Stringhini, IMC 2016</small></p>
+          <div class="legend2"><span><i style="background:var(--no)"></i>hijacked</span><span><i style="background:var(--warn)"></i>accessed</span><span><i style="background:var(--line)"></i>untouched</span></div>
+        </div>
+        <div>
+          <svg id="pp-ent" viewBox="0 0 200 125" width="100%" role="img" aria-label="5 in every 1,000 business accounts compromised in one month"></svg>
+          <p class="cap2">In January 2020, about <b>0.5%</b> of business accounts on Microsoft's sign-in system were compromised <b>in a single month</b>: 1.2 million accounts. <b>99.9%</b> of them had no second factor.<br><small>Microsoft at RSA 2020, via The Register / Sophos</small></p>
+          <div class="legend2"><span><i style="background:var(--no)"></i>compromised that month</span><span style="color:var(--muted)">1,000 accounts shown</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g2">
+      <div class="card">
+        <h3>Once leaked, how fast do they come?</h3>
+        <svg id="pp-speed" viewBox="0 0 420 150" width="100%" role="img" aria-label="Share of all logins by strangers that happened within 25 days of the leak, by where the password was leaked"></svg>
+        <p style="font-size:14px;color:var(--muted)">Share of all strangers' accesses that happened in the <b>first 25 days</b> after the test passwords were leaked, by where they were posted (IMC 2016).</p>
+      </div>
+      <div class="card">
+        <h3>What this adds up to</h3>
+        <ul class="chk">
+          <li class="y">6.3 billion people are online, and any account with a password can be tried from anywhere.</li>
+          <li class="y">One provider alone blocks roughly one password attack per user per day, on average.</li>
+          <li class="w">If your email and password are on a leak list (and at least <b>83% of Americans</b> have had information exposed in a breach, per a 2019 study), you're in the group that gets most of those attempts.</li>
+          <li class="w">After a leak, strangers' accesses come within weeks (most within 25 days for passwords posted publicly), and about a third of the leaked test accounts were taken over.</li>
+          <li class="n">What nobody has measured: the exact count for <i>your</i> account. We won't make one up.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3 style="margin-top:28px">Where security has always been: every new lock moves the attack one step</h3>
+    <p>This isn't new, and it isn't anyone's fault. Each defense works, so attackers move to the next weakest step. Follow the pattern:</p>
+    <div class="steps">
+      <div class="lk"><div class="yr">Early 1960s</div><b>🔑 Passwords</b><span>MIT's CTSS becomes the first computer with password logins.</span>
+        <em>→ Within a few years a user simply printed the password file. The secret was stored where it could be copied.</em></div>
+      <div class="lk"><div class="yr">Then</div><b>🗄️ Websites store passwords</b><span>Every site keeps its own copy, and sites get breached.</span>
+        <em>→ 17.8 billion breached accounts. Because reuse is common (65% of Americans surveyed in 2019), one leak opens many doors.</em></div>
+      <div class="lk"><div class="yr">Next</div><b>📱 One-time codes</b><span>Text-message codes stopped 100% of bots and 96% of bulk phishing, but only 76% of targeted attacks (Google, 2019).</span>
+        <em>→ Phishing kits now relay your code in real time. These "adversary-in-the-middle" attacks are 44.6% of the phishing techniques Microsoft identified in the year to June 2026.</em></div>
+      <div class="lk"><div class="yr">Today</div><b>🍪 Steal what comes after login</b><span>Malware ("infostealers") copies the session cookie your browser keeps after you sign in.</span>
+        <em>→ 87.7% of phishing intrusions Microsoft investigated in the year to June 2026 involved stealing credentials or session cookies. A stolen cookie skips the password <i>and</i> the code.</em></div>
+      <div class="lk good"><div class="yr">The fix</div><b>🛡️ Security keys (FIDO2)</b><span>The key checks the real website name, so a fake site gets nothing. The U.S. cybersecurity agency CISA calls phishing-resistant sign-in "the gold standard".</span>
+        <em>→ This blocks phishing. What's left is the cookie after login…</em></div>
+      <div class="lk good"><div class="yr">Beyond sign-in</div><b>✍️ Sign every request (RFC 9421)</b><span>An open IETF standard, "HTTP Message Signatures", published in 2024. Every request carries a fresh signature from a key you hold, so a copied cookie on its own isn't enough. HID-HOP supports it with a hardware key (chapter 4).</span>
+        <em>→ And the activity log tells you about every sign-in as it happens.</em></div>
+    </div>
+
+    <h3 style="margin-top:28px">In the news</h3>
+    <div class="g2">
+      <div class="news"><div class="when">January 2026</div><b>Real-time relay of passwords and codes</b>
+        <p>Callers posing as IT staff walked employees to fake company sign-in pages and relayed their passwords and one-time codes live. Match Group (Tinder, Hinge, OkCupid) was among the victims. Okta's guidance on these phishing kits that month: users required to sign in with phishing-resistant methods, such as FIDO passkeys, are protected.</p><small>BleepingComputer; Okta threat intelligence</small></div>
+      <div class="news"><div class="when">2024</div><b>Snowflake customer data theft</b>
+        <p>About 165 organizations were warned their accounts were potentially exposed. Attackers used passwords stolen by infostealer malware, some from infections as far back as 2020, on accounts with no second factor. Companies that disclosed being hit include AT&amp;T, Ticketmaster and Santander.</p><small>Mandiant (Google Cloud); victims' own disclosures</small></div>
+      <div class="news"><div class="when">2023</div><b>A YouTube empire, taken with a cookie</b>
+        <p>A fake sponsorship email delivered malware that copied browser session tokens. That was enough to take over Linus Tech Tips' channels, with no password needed.</p><small>Dexerto</small></div>
+      <div class="news good"><div class="when">2022</div><b>A similar attack, stopped by keys</b>
+        <p>Phishing texts reached at least 76 Cloudflare employees; 3 typed in their passwords. The attack still failed, because every employee signs in with a FIDO2 hardware key. A very similar attack succeeded at Twilio.</p><small>Cloudflare</small></div>
+    </div>
+
+    <div class="g3" style="margin-top:18px">
+      <div class="stat"><div class="n">$20.9 B</div><div class="t">reported losses to U.S. internet crime in 2025, from 1,008,597 complaints<br><small>FBI IC3 2025</small></div></div>
+      <div class="stat"><div class="n">$7.7 B</div><div class="t">lost by people 60 and over, up 59%; average loss $38,500<br><small>FBI IC3 2025</small></div></div>
+      <div class="stat"><div class="n">39%</div><div class="t">of breaches involved stolen or abused credentials at some stage<br><small>Verizon DBIR 2026</small></div></div>
+    </div>
+    <p style="font-size:14px;color:var(--muted)">The FBI totals cover all reported internet crime. Much of it is investment, impersonation and business-email fraud, which a security key doesn't stop; keys address the account-takeover part.</p>
+
+    <div class="g2">
+      <div class="card"><h3>What actually works</h3>
+        <div class="perf">
+          <div class="r"><span>Text-message codes</span><div class="bar" style="width:76%;opacity:.45"></div><span class="v">76%</span></div>
+          <div class="r"><span>Phone prompt</span><div class="bar" style="width:90%;opacity:.7"></div><span class="v">90%</span></div>
+          <div class="r"><span>Security key</span><div class="bar" style="width:100%"></div><span class="v">no victims</span></div>
+        </div>
+        <p style="font-size:14px;color:var(--muted)">Share of <b>targeted</b> phishing attacks blocked (Google, NYU &amp; UC San Diego, 2019). Among users who signed in only with security keys, the researchers found zero victims. Google also reported no successful phishing of its 85,000+ employees after requiring keys (2018).</p>
+      </div>
+      <div class="card"><h3>The honest takeaway</h3>
+        <p style="font-size:16px">You don't have to be interesting to be attacked. You only have to be <b>on a list</b>, and the lists hold billions of accounts. Good habits still matter: unique passwords, a password manager, updates. But the only defenses that hold up against the newest attacks are the ones that <b>can't be typed into a fake page or copied off your computer</b>. That's what a security key is for.</p>
+      </div>
+    </div>
+
+    <details class="src"><summary>Sources</summary>
+      <ul>
+        <li>Have I Been Pwned, live count, 2026-11-09 — <a href="https://haveibeenpwned.com/">haveibeenpwned.com</a></li>
+        <li>Cloudflare, "Password reuse is rampant", March 2025 (data Sept–Nov 2024) — <a href="https://blog.cloudflare.com/password-reuse-rampant-half-user-logins-compromised/">blog.cloudflare.com</a></li>
+        <li>Microsoft Digital Defense Report 2026 (AiTM 44.6%; 87.7% credential or cookie theft) — <a href="https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/2026-Microsoft-Digital-Defense-Report.pdf">microsoft.com</a></li>
+        <li>Verizon 2026 Data Breach Investigations Report — <a href="https://www.verizon.com/business/resources/T343/reports/2026-dbir-data-breach-investigations-report.pdf">verizon.com</a></li>
+        <li>FBI IC3 2025 Internet Crime Report — <a href="https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf">ic3.gov</a></li>
+        <li>Mandiant, UNC5537 / Snowflake, June 2024 — <a href="https://cloud.google.com/blog/topics/threat-intelligence/unc5537-snowflake-data-theft-extortion">cloud.google.com</a></li>
+        <li>Okta, "Phishing kits adapt to the script of callers", 2026-01-22 — <a href="https://www.okta.com/blog/threat-intelligence/phishing-kits-adapt-to-the-script-of-callers/">okta.com</a></li>
+        <li>BleepingComputer on the January 2026 SSO attacks, 2026-01-31 — <a href="https://www.bleepingcomputer.com/news/security/mandiant-details-how-shinyhunters-abuse-sso-to-steal-cloud-data/">bleepingcomputer.com</a></li>
+        <li>Dexerto on the Linus Tech Tips takeover, 2023-03-24 — <a href="https://www.dexerto.com/entertainment/linus-tech-tips-explains-how-youtube-channel-got-hacked-for-crypto-scam-streams-2095412/">dexerto.com</a></li>
+        <li>Cloudflare on the 2022 SMS phishing attack — <a href="https://blog.cloudflare.com/2022-07-sms-phishing-attacks/">blog.cloudflare.com</a></li>
+        <li>Google, "How effective is basic account hygiene", 2019 — <a href="https://security.googleblog.com/2019/05/new-research-how-effective-is-basic.html">security.googleblog.com</a></li>
+        <li>KrebsOnSecurity, Google employees and security keys, 2018 — <a href="https://krebsonsecurity.com/2018/07/google-security-keys-neutralized-employee-phishing/">krebsonsecurity.com</a></li>
+        <li>CISA, Implementing Phishing-Resistant MFA, 2022 — <a href="https://www.cisa.gov/sites/default/files/publications/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf">cisa.gov</a></li>
+        <li>Google/Harris Poll on password reuse, 2019 (reported by eWEEK and Forbes)</li>
+        <li>Shape Security Credential Spill Report, 2017 ("up to 2%"; the 0.1% lower bound is from The Register's report) — <a href="https://www.theregister.com/2017/01/17/credential_stuffing/">theregister.com</a></li>
+        <li>CTSS as the first password login system — <a href="https://en.wikipedia.org/wiki/Compatible_Time-Sharing_System">Wikipedia</a>; the printed password file: Robert McMillan, "The World's First Computer Password? It Was Useless Too", Wired, January 2012 (the year of the printout is disputed: 1962 or 1966)</li>
+        <li>UN World Population Prospects 2024, medium variant (mid-2026 projection), as quoted by <a href="https://statisticstimes.com/demographics/world-population.php">statisticstimes.com</a></li>
+        <li>ITU Facts and Figures 2026, press release 2026-11-03 — <a href="https://www.itu.int/en/mediacentre/Pages/PR-2026-11-03-Facts-and-Figures.aspx">itu.int</a></li>
+        <li>Microsoft Digital Defense Report 2024 (7,000 password attacks/s; 600M identity attacks/day) — <a href="https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/final/en-us/microsoft-brand/documents/Microsoft%20Digital%20Defense%20Report%202024%20(1).pdf">microsoft.com</a></li>
+        <li>Microsoft Digital Defense Report 2025 (85% of spray-targeted usernames in known leaks) — <a href="https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/Microsoft-Digital-Defense-Report-2025.pdf">microsoft.com</a></li>
+        <li>Entra ID "more than 610 million monthly active users" — Microsoft FY23 Q4 earnings, July 2023</li>
+        <li>Microsoft at RSA 2020 (1.2M enterprise accounts compromised in January 2020, 99.9% without MFA) — <a href="https://www.theregister.com/2020/03/05/microsoft_12_million_enterprise_accounts_are_compromised_every_month/">The Register</a>, <a href="https://news.sophos.com/en-us/2020/03/09/99-of-compromised-microsoft-enterprise-accounts-lack-mfa/">Sophos</a></li>
+        <li>Onaolapo, Mariconti &amp; Stringhini, "What Happens After You Are Pwnd", IMC 2016 — <a href="https://jonaolapo.github.io/papers/imc16gmail.pdf">PDF</a></li>
+        <li>Cor &amp; Sood, "Pwned", ACM WebSci 2019 (≥ 82.84% of Americans exposed) — <a href="https://arxiv.org/abs/1808.01883">arXiv</a></li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- 1 -->
+  <section class="ch" id="c1">
+    <div class="kicker">Chapter 1</div>
+    <h2>Signatures, not secrets</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">A password is a secret you <i>show</i> to prove who you are. I never show my secret. I use it to make a signature that anyone can check, but nobody else can make.</div></div>
+
+    <p>Passwords fail because proving you know one requires <b>handing it over</b>. Once handed over, it can be phished, leaked from the website's database, or reused. A security key uses <span class="term">public-key cryptography</span> instead: it holds a <b>private key</b> that never leaves the device, and gives the website the matching <b>public key</b>.</p>
+    <p>To sign in, the website sends a fresh random <span class="term">challenge</span>. The key signs it with the private key (HID-HOP uses <b>ECDSA on the P-256 curve</b>, the standard FIDO2 algorithm), and the website checks the signature with the public key. Two properties of the math matter: checking needs only the public key, but signing requires the private key. And a signature covers the exact bytes it was made over, nothing else.</p>
+
+    <div class="demo">
+      <span class="tag">Try it — real ECDSA P-256, running in your browser</span>
+      <h3>Sign a challenge, then try to cheat</h3>
+      <div class="g2">
+        <div>
+          <label class="l">Public key (what the website stores)</label>
+          <div class="hex" id="sig-pub">—</div>
+          <label class="l">Challenge from the website (edit it to tamper)</label>
+          <input type="text" id="sig-msg">
+          <label class="l" style="display:block;margin-top:10px">Signature (made with the private key)</label>
+          <div class="hex" id="sig-sig">—</div>
+        </div>
+        <div>
+          <button class="b main" id="sig-new">1 · Make a new key pair</button>
+          <button class="b" id="sig-sign">2 · Sign the challenge</button><br>
+          <p style="font-size:15px;color:var(--muted);margin:10px 0 4px">The website checks the signature against the challenge, using only the public key:</p>
+          <div class="verdict idle" id="sig-v">Waiting</div>
+          <p style="font-size:15px;color:var(--muted)">Change one character of the challenge and the check fails. That's also why a stolen old signature is useless: the next challenge is different.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="why"><b>Why this matters:</b> the website never holds anything that can sign in as you. If it gets hacked, attackers get public keys, which can only check signatures, not make them.</div>
+  </section>
+
+  <!-- 2 -->
+  <section class="ch" id="c2">
+    <div class="kicker">Chapter 2</div>
+    <h2>One key per website, without storing any of them</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">I make a different key for every site. But I don't keep a list of keys. I rebuild each one, on the spot, from one master secret plus the site's name.</div></div>
+
+    <p>HID-HOP holds a 32-byte <b>root secret</b> (the firmware has room for 8, one per key slot; today one is used), drawn from the chip's hardware random number generator on first boot. When you register with a site, it picks a random 32-byte <b>nonce</b> and computes that site's private key as <code>HMAC-SHA256(root, "HIDHOP/FIDO2/key/v1" ‖ SHA-256(site) ‖ nonce ‖ counter)</code>, where the counter is almost always 0 (it only exists to retry in the astronomically rare case the output isn't a valid key). <span class="term">HMAC</span> is a keyed one-way function: without the root you can't predict the output, and you can't run it backwards to find the root.</p>
+
+    <div class="derive">
+      <div class="box secret"><b>Root secret</b><small>32 bytes · never leaves the chip</small></div>
+      <div class="arr">→</div>
+      <div class="box"><b>HMAC-SHA256</b><small>+ SHA-256 of the site name<br>+ random nonce</small></div>
+      <div class="arr">→</div>
+      <div class="box secret"><b>Private key for this site</b><small>rebuilt at each sign-in, then erased</small></div>
+    </div>
+
+    <p>The site stores a 50-byte <span class="term">credential ID</span> and hands it back at sign-in. It carries the nonce plus a 16-byte <b>MAC</b>, a tag computed from the root <i>and the site name</i>:</p>
+    <div class="bytes">
+      <div class="b1" style="flex:3">flags<small>1</small></div>
+      <div class="b2" style="flex:3">slot<small>1</small></div>
+      <div class="b3" style="flex:32">nonce<small>32 bytes, random</small></div>
+      <div class="b5" style="flex:16">MAC<small>16 bytes · HMAC(root, site, …)</small></div>
+    </div>
+    <p>When a site presents a credential ID, HID-HOP recomputes the MAC using <b>the site name the browser reports</b>. The page proposes the site name, but the browser only allows the page's own domain or a parent of it, so a page on <code>wellsfarg0.com</code> can't claim to be <code>wellsfargo.com</code>. A look-alike site gives a different hash, the MAC doesn't match, and no key is rebuilt.</p>
+
+    <div class="demo">
+      <span class="tag">Try it — real SHA-256</span>
+      <h3>Can a look-alike domain pass?</h3>
+      <p style="font-size:15px;color:var(--muted);margin-top:0">You registered at <code>wellsfargo.com</code>. Type the site the browser is actually on:</p>
+      <input type="text" id="rp-in" value="wellsfarg0.com">
+      <div class="g2" style="margin-top:12px">
+        <div><label class="l">SHA-256 of wellsfargo.com (registered)</label><div class="hex" id="rp-a"></div></div>
+        <div><label class="l">SHA-256 of the site you typed</label><div class="hex" id="rp-b"></div></div>
+      </div>
+      <div class="verdict idle" id="rp-v"></div>
+      <p style="font-size:15px;color:var(--muted)">One changed letter flips about half of the 256 bits. There's no "close enough", which is why phishing fails against a security key even when <i>you</i> are fooled.</p>
+    </div>
+
+    <div class="why"><b>Why it matters:</b> nothing per-site is stored, so there's nothing per-site to leak, and ordinary credentials have no capacity limit. Passkeys, which also remember your username, are the exception: up to 32 are stored on the chip.</div>
+  </section>
+
+  <!-- 3 -->
+  <section class="ch" id="c3">
+    <div class="kicker">Chapter 3</div>
+    <h2>The button, the PIN, and why guessing fails</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">A virus can send me requests all day. It can't press my button. And when a site wants to know it's <i>you</i> pressing, it asks for my PIN, which I check myself.</div></div>
+
+    <div class="g2">
+      <div class="card">
+        <h3>👆 Presence: the physical button</h3>
+        <p style="font-size:16px">Every request to register or sign in is <b>parked</b> until the button is pressed, while the key tells the browser "waiting for touch" every 100 ms. After 30 seconds it gives up. Only a press made <i>while a request is waiting</i> counts, so a press can't be saved up for later. No Bluetooth, phone or software command can stand in for it.</p>
+      </div>
+      <div class="card">
+        <h3>🔢 Verification: the PIN</h3>
+        <p style="font-size:16px">The PIN is checked <b>by the key</b>, not the website, so it never crosses the internet. The key stores only the first 16 bytes of SHA-256(PIN). Before the browser sends the PIN, the two sides run an <span class="term">ECDH key agreement</span> (CTAP PIN protocol 2; the older protocol 1 is also supported) to create a one-time shared secret, and the PIN travels encrypted under it, even over the USB cable.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Guess limits, and the detail that makes them hold</h3>
+      <div class="g3">
+        <div class="stat"><div class="n">8</div><div class="t">wrong guesses total → PIN locked; only a full reset (which erases all keys) clears it</div></div>
+        <div class="stat"><div class="n">3</div><div class="t">wrong in a row → unplug and replug before trying again</div></div>
+        <div class="stat"><div class="n">1st</div><div class="t">the counter is lowered and saved <b>before</b> the PIN is compared</div></div>
+      </div>
+      <p style="margin-top:16px">That last detail defeats a classic attack: try a PIN, and the instant the device starts to reject it, cut the power before it records the failure. Because HID-HOP saves the reduced count to flash <i>first</i>, cutting power always costs a guess. With 8 tries against a randomly chosen 4-digit PIN (10,000 possibilities), a thief's chance is under 0.1%. A common PIN like 1234 is far easier to guess, so pick an unusual one.</p>
+    </div>
+    <div class="why"><b>Reset is guarded too:</b> wiping the key only works within 10 seconds of plugging it in, and only with a button press, so malware can't silently erase it.</div>
+  </section>
+
+  <!-- 4 -->
+  <section class="ch" id="c4">
+    <div class="kicker">Chapter 4</div>
+    <h2>Signing every request, not just the sign-in</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Sign-in is where most keys stop. After that your browser holds a cookie, and a stolen cookie is as good as being you. So on websites that check, I keep signing: every request, about 20 milliseconds each.</div></div>
+
+    <p>After a normal login, a website gives the browser a <b>session cookie</b>, a bearer token: whoever presents it is treated as you. Malware that steals browser cookies ("infostealers") is one of the most common ways accounts are taken over today, and it gets around any security key, because the theft happens <i>after</i> sign-in.</p>
+    <p>The internet already has a standard for closing that gap: <b>RFC 9421, "HTTP Message Signatures"</b>, published by the IETF (the body that writes the internet's core standards) in February 2024. We didn't invent it. We think it's the strongest way to protect a session, so HID-HOP supports it, and makes it easy to use with a key you can hold.</p>
+    <p>HID-HOP calls this <b>continuous signing</b>. At sign-in it creates a fresh <b>session key</b> that lives only in RAM, and the FIDO2 sign-in itself vouches for it. From then on every HTTP request carries a signature in the standard <b>RFC 9421 "HTTP Message Signatures"</b> format. It covers the method, the URL, the content type, and a SHA-256 <span class="term">digest</span> of the body, plus a <b>nonce</b> and a timestamp. (Nonce means "number used once". In chapter 2 it was a random value; here it's a counter that only goes up.) A copied cookie is now useless without the key.</p>
+
+    <div class="why"><b>Why it's the strongest method:</b>
+      <ul style="margin:8px 0 0 18px;padding:0">
+        <li><b>Proof on every request, not just at the door.</b> A password, a code or a security key protects the moment you sign in. A cookie copied afterwards still works. A signature has to be made fresh for each request, by a key the thief doesn't have.</li>
+        <li><b>It covers exactly what was asked.</b> The signature binds the method, the address, a fingerprint of the body (<b>RFC 9530</b> Digest Fields), a time and a one-time number. A request can't be edited, replayed or backdated without the signature failing.</li>
+        <li><b>It's an open standard.</b> Any server can check it with ordinary libraries. It doesn't depend on HID-HOP, and it isn't locked to one vendor.</li>
+        <li><b>The industry is moving this way.</b> The same idea, tying a session to a key the user holds instead of to a copyable token, is behind OAuth's <b>DPoP</b> (RFC 9449) and Google's proposed <b>Device Bound Session Credentials</b>. RFC 9421 applies it to every HTTP request.</li>
+      </ul>
+    </div>
+
+    <div class="demo" id="demo-req">
+      <span class="tag">Try it — real signatures, simulated server</span>
+      <h3>You're the attacker. Try to get a bad request through.</h3>
+      <p style="font-size:15px;color:var(--muted);margin-top:0">A session key was just created in your browser to play HID-HOP's part. Each button sends one request to a simulated bank, which runs the same checks, in the same order, as HID-HOP's reference server. (The reference server also first checks that the signature header parses.)</p>
+      <div>
+        <button class="b main" data-a="honest">Honest request</button>
+        <button class="b bad" data-a="edit">Change $25 → $900 after signing</button>
+        <button class="b bad" data-a="fix">…and recompute the digest</button>
+        <button class="b bad" data-a="replay">Replay an accepted request</button>
+        <button class="b bad" data-a="forge">Sign with my own key</button>
+      </div>
+      <div class="g2" style="margin-top:12px">
+        <div><label class="l">What arrived at the server</label><pre class="http" id="req-http">Press a button…</pre></div>
+        <div><label class="l">Server checks, in order</label>
+          <ol class="ladder" id="req-ladder">
+            <li>Signature headers present</li>
+            <li>keyid is a session a FIDO2 sign-in vouched for</li>
+            <li>Session not expired</li>
+            <li>Timestamp within ±300 s</li>
+            <li>Nonce higher than the last accepted</li>
+            <li>Body matches Content-Digest</li>
+            <li>ECDSA signature verifies</li>
+          </ol>
+          <div class="verdict idle" id="req-v" style="margin-top:10px">Waiting</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g2">
+      <div class="card">
+        <h3>The key, not the page, controls the counter and clock</h3>
+        <p style="font-size:16px">If the page could choose the nonce, malware could pre-sign future requests. So HID-HOP <b>issues</b> every nonce itself, stamps the time from its phone-set clock (or the computer's time if no phone has set it since plug-in, never going backwards), and refuses to sign anything carrying values it didn't issue. It parses the signature parameters structurally, so they can't be smuggled inside a string. A session is locked to one website and ends at its time limit (at most 8 hours), on a button press, or on unplug. Every session goes into the activity log.</p>
+      </div>
+      <div class="card">
+        <h3>Measured speed (nRF52840 key, Chrome)</h3>
+        <div class="perf">
+          <div class="r"><span>First version</span><div class="bar" style="width:100%;opacity:.35"></div><span class="v">414 ms</span></div>
+          <div class="r"><span>Sustained burst</span><div class="bar" style="width:41%;opacity:.6"></div><span class="v">~170 ms</span></div>
+          <div class="r"><span>Normal use</span><div class="bar" style="width:5%"></div><span class="v">~20 ms</span></div>
+        </div>
+        <p style="font-size:15px;color:var(--muted)">The slow half of an ECDSA signature doesn't depend on the message, so the key precomputes 16 of those halves while idle, using each once and then erasing it. Body size doesn't matter, because the key signs the 32-byte digest.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="ch" id="c5">
+    <div class="kicker">Chapter 5</div>
+    <h2>The activity log: a key that tells on itself</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Most security keys are silent. I write down every sign-in and tell your phone the moment it happens, so a sign-in you didn't make can't stay hidden.</div></div>
+
+    <p>Every register and sign-in attempt, successful or not, becomes a 47-byte record in the key's flash memory. The firmware stamps the sequence number and time itself, so a malicious request can't forge them. The log deliberately holds <b>no secrets</b>, not even the site's name, only its hash; the phone translates hashes of well-known sites back into names. One test fills the root secret with a marker pattern and scans every record to prove none of it leaks.</p>
+    <div class="bytes">
+      <div class="b7" style="flex:3">v<small>1</small></div>
+      <div class="b1" style="flex:7">seq #<small>4</small></div>
+      <div class="b2" style="flex:5">boot<small>2</small></div>
+      <div class="b3" style="flex:7">uptime<small>4</small></div>
+      <div class="b4" style="flex:3">op<small>1</small></div>
+      <div class="b4" style="flex:3">result<small>1</small></div>
+      <div class="b4" style="flex:3">slot<small>1</small></div>
+      <div class="b4" style="flex:3">flags<small>1</small></div>
+      <div class="b5" style="flex:32">SHA-256 of the website<small>32 bytes</small></div>
+    </div>
+    <p style="font-size:14px;color:var(--muted);margin-top:0">The flags record two facts: <b>UP</b>, the button was pressed (user present), and <b>UV</b>, your PIN or Face ID verified you (user verified).</p>
+
+    <div class="g2">
+      <div class="card">
+        <h3>Real times from a key with no clock</h3>
+        <p style="font-size:16px">The key has no battery or clock; it only knows "power-up #5, 12 minutes in". Each time the phone connects and unlocks it sends the current time, and the key saves an <b>anchor</b>: "power-up #5 at 720,000 ms was 3:04 PM". The phone converts records using an anchor from the same power-up (exact) or brackets them between neighbouring power-ups (a window).</p>
+        <div class="tl">
+          <div class="base"></div>
+          <div class="seg" style="left:3%;width:28%;background:var(--ok);opacity:.8"></div>
+          <div class="seg" style="left:37%;width:26%;background:var(--warn);opacity:.55"></div>
+          <div class="seg" style="left:69%;width:28%;background:var(--ok);opacity:.8"></div>
+          <div class="pin" style="left:10%">📱 anchor<i></i></div>
+          <div class="pin" style="left:50%">📜 sign-in<i></i></div>
+          <div class="pin" style="left:84%">📱 anchor<i></i></div>
+          <div class="cap" style="left:17%;background:var(--okSoft);color:var(--ok)">exact</div>
+          <div class="cap" style="left:50%;background:var(--warnSoft);color:var(--warn)">"between X and Y"</div>
+          <div class="cap" style="left:83%;background:var(--okSoft);color:var(--ok)">exact</div>
+        </div>
+        <p style="font-size:14px;color:var(--muted)">Each bar is one power-up. The phone's clock is used only for display; it can't alter records.</p>
+      </div>
+      <div class="card">
+        <h3>How it reaches you</h3>
+        <div class="flow">
+          <div class="st"><i></i><div><span class="who w-hop">key</span>writes the record before answering the browser (best effort: if the write fails, the sign-in still goes through)</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>pushes it over Bluetooth to the paired phone right away</div></div>
+          <div class="st"><i></i><div><span class="who w-ph">phone</span>notifies "Signed in to github.com", adding "(not approved)" for failures</div></div>
+          <div class="st"><i></i><div><span class="who w-ph">phone</span>if it was away, fetches every missing sequence number when it reconnects</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="why"><b style="color:var(--p)">Where the log goes next:</b> today it keeps the last 64 records, and if more happen before your phone syncs, the oldest roll off. A strict mode that pauses signing when the log is full is planned, along with switches to turn the log off or clear it after syncing. Today it's built to catch surprise sign-ins quickly; a sealed, tamper-evident log is part of the original design for later.</div>
+  </section>
+
+  <!-- 6 -->
+  <section class="ch" id="c6">
+    <div class="kicker">Chapter 6</div>
+    <h2>Face ID instead of the PIN, and what that trusts</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">With this on, when a site wants verification I ask your phone instead of making you type the PIN. But be clear on the deal: I'm trusting your phone's word.</div></div>
+
+    <div class="g2">
+      <div class="card">
+        <h3>What happens</h3>
+        <div class="flow">
+          <div class="st"><i></i><div><span class="who w-site">site</span>asks for a verified sign-in</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>sees the opted-in phone is connected, so it offers built-in verification instead of the PIN</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>sends the phone "Is this you? github.com" with a one-time ask number</div></div>
+          <div class="st"><i></i><div><span class="who w-ph">phone</span>runs Face ID (no passcode fallback) and answers yes or no for that ask number only</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>still waits for the <b>button</b>; both must happen within 30 s</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>The chain of trust</h3>
+        <ul class="chk">
+          <li class="y">The phone must be <b>bonded</b> over Bluetooth LE Secure Connections (encrypted, protected against interception). A new phone can bond only during a 30-second window opened by holding the key's button.</li>
+          <li class="y">The link must be unlocked with the <b>Bluetooth app PIN</b>, and answers count only from the connection that turned the feature on.</li>
+          <li class="y">The <b>button press</b> is still required. Face ID replaces the PIN, never presence.</li>
+          <li class="w">The key can't see your face; it trusts the app's report. A compromised app on your paired phone could approve without a face, though it still couldn't press the button.</li>
+          <li class="w">The Bluetooth app PIN starts as <b>123456</b>. Change it: it's part of this chain.</li>
+        </ul>
+      </div>
+    </div>
+    <p>Separately, the phone can <b>change the security-key PIN</b> over the same protected link. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. A test sends every other command over it and confirms each is refused, so the phone can never sign in, register, list your accounts or reset the key.</p>
+  </section>
+
+  <!-- 7 -->
+  <section class="ch" id="c7">
+    <div class="kicker">Chapter 7</div>
+    <h2>Who can beat it?</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Here's my scorecard. Green: I protect you from it today. Amber: I help today, with conditions. Purple: the last steps, still being finished.</div></div>
+
+    <table class="t">
+      <tr><th>Attacker</th><th>Result</th><th>Why</th></tr>
+      <tr><td>Look-alike phishing site</td><td><span class="pill ok">Stopped</span></td><td>The credential is bound to the real site name, which the browser supplies (chapter 2).</td></tr>
+      <tr><td>Website's database is stolen</td><td><span class="pill ok">Stopped</span></td><td>The site holds only public keys and credential IDs; neither can sign.</td></tr>
+      <tr><td>Malware tries to sign in silently</td><td><span class="pill ok">Stopped</span></td><td>Every sign-in needs a physical button press during the request.</td></tr>
+      <tr><td>Someone alters or replays a request after it's signed (for example a malicious proxy)</td><td><span class="pill ok">Stopped</span></td><td>Digest, signature and nonce checks, verified on hardware (chapter 4). Applies to sites that check continuous signatures. (On the open network, HTTPS already prevents tampering.)</td></tr>
+      <tr><td>Stranger within Bluetooth range</td><td><span class="pill part">Partly · update next</span></td><td>The key's commands need a bonded, encrypted link (bonding only in the button window) plus the app PIN. But today's firmware is built on an older Bluetooth software stack that has published flaws reachable over the air. Moving to the current stack is next.</td></tr>
+      <tr><td>Thief steals your session cookie</td><td><span class="pill part">Depends on the site</span></td><td>Useless on sites using continuous signing. On ordinary sites a stolen cookie works as it always has.</td></tr>
+      <tr><td>Thief has your key but not your PIN</td><td><span class="pill part">Mostly stopped</span></td><td>8 guesses, then locked. Where a site uses the key as a second factor without a PIN, they'd still need your password.</td></tr>
+      <tr><td>Malware on your computer during an open signing session</td><td><span class="pill part">Limited</span></td><td>It could get requests signed for that one site until the session ends (≤ 8 h, button press, or unplug). Every session is logged.</td></tr>
+      <tr><td>Compromised app on your paired phone, Face ID on</td><td><span class="pill part">Limited</span></td><td>It could stand in for the PIN, but not the button press. Turning Face ID approval off removes this path.</td></tr>
+      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a dedicated secure element, built to resist lab extraction, and it starts only signed firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it is on HID-HOP Lite; moving it into the secure element is the step being finished. <a href="sticks.html">The two sticks compared.</a></td></tr>
+      <tr><td>You lose the key</td><td><span class="pill next">Next: backup &amp; recovery</span></td><td>Backup and recovery are on the roadmap. Today, register a second key on important accounts.</td></tr>
+    </table>
+  </section>
+
+  <!-- 8 -->
+  <section class="ch" id="c8">
+    <div class="kicker">Chapter 8</div>
+    <h2>The evidence</h2>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Don't take my word for it. Here's what's been run, on what hardware, and what hasn't been checked yet.</div></div>
+
+    <div class="g3">
+      <div class="stat"><div class="n">71</div><div class="t">automated firmware tests (51 authenticator, 20 USB transport), all passing (run 2026-11-09)</div></div>
+      <div class="stat"><div class="n">6</div><div class="t">attacks on signed requests tried against the real key (edited, re-digested, replayed, unsigned, page-chosen nonce, closed session), all rejected</div></div>
+      <div class="stat"><div class="n">3</div><div class="t">sign-in targets used: webauthn.io, token2.com, and a local test bench</div></div>
+    </div>
+
+    <div class="g2">
+      <div class="card">
+        <h3>Seen working on the real key (2026-11-09)</h3>
+        <ul class="chk">
+          <li class="y">Register and sign in from Chrome, with PIN and passkeys</li>
+          <li class="y">Credential management: list and delete stored accounts</li>
+          <li class="y">Activity log pushed to an iPhone 16 Pro Max, with exact times</li>
+          <li class="y">PIN changed from the phone, retry count shown</li>
+          <li class="y">Face ID sign-in in Chrome with no PIN box; the PIN returns when it's switched off</li>
+          <li class="y">Continuous signing: edited, re-digested, replayed, unsigned, page-chosen-nonce and closed-session requests all rejected</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Being finished</h3>
+        <ul class="chk">
+          <li class="nx">Independent security audit</li>
+          <li class="nx">Root secret kept inside the Pro stick's secure element (the chip is on the board and answering)</li>
+          <li class="nx">Update the Bluetooth software stack to fix published over-the-air flaws</li>
+          <li class="nx">Several keys on one phone: built, testing next</li>
+          <li class="nx">Phone app relaunching in the background: built, testing next</li>
+          <li class="nx">Disk unlock (hmac-secret) and reset: passing in software, hardware test next</li>
+        </ul>
+      </div>
+    </div>
+    <div class="why"><b>Bottom line:</b> HID-HOP protects you today. It's built on industry standards (FIDO2 / CTAP 2.1, RFC 9421), and its core protections are working and tested on real hardware. The HID-HOP Pro stick, with a secure chip made to keep the secret safe even from someone with lab equipment, is built and in testing. Until it has had an outside review, use HID-HOP as a <b>second</b> key alongside one you already trust.</div>
+    <p class="foot">Sources: hid-hop-firmware <code>fido/authenticator</code>, <code>src/</code>, <code>docs/MILESTONES.md</code> · hid-hop-ios <code>BLEManager.swift</code>, <code>SecurityExperience.swift</code>. Written versions: <code>explainers/</code> and <code>technical/</code> in this repo.</p>
+  </section>
+</main>
+</div>
+
+<script>
+const enc = new TextEncoder();
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('');
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const sha = s => crypto.subtle.digest('SHA-256', enc.encode(s));
+const ALG = {name:'ECDSA', namedCurve:'P-256'}, SIG = {name:'ECDSA', hash:'SHA-256'};
+const $ = id => document.getElementById(id);
+const short = h => h.length > 72 ? h.slice(0,64) + '…' : h;
+
+/* Demo 1: sign a challenge */
+let sk = null, sigBytes = null;
+async function sigNew(){
+  sk = await crypto.subtle.generateKey(ALG, true, ['sign','verify']);
+  $('sig-pub').textContent = short(hex(await crypto.subtle.exportKey('raw', sk.publicKey)));
+  $('sig-msg').value = 'challenge:' + hex(crypto.getRandomValues(new Uint8Array(16)));
+  sigBytes = null; $('sig-sig').textContent = '—'; sigCheck();
+}
+async function sigSign(){
+  if (!sk) await sigNew();
+  sigBytes = await crypto.subtle.sign(SIG, sk.privateKey, enc.encode($('sig-msg').value));
+  $('sig-sig').textContent = short(hex(sigBytes)); sigCheck();
+}
+async function sigCheck(){
+  const v = $('sig-v');
+  if (!sigBytes){ v.className='verdict idle'; v.textContent='Not signed yet'; return; }
+  const ok = await crypto.subtle.verify(SIG, sk.publicKey, sigBytes, enc.encode($('sig-msg').value));
+  v.className = 'verdict ' + (ok ? 'ok' : 'no');
+  v.textContent = ok ? '✓ Signature valid: sign-in accepted' : '✕ Signature invalid: the challenge was changed';
+}
+$('sig-new').onclick = sigNew; $('sig-sign').onclick = sigSign; $('sig-msg').oninput = sigCheck;
+sigNew();
+
+/* Demo 2: site binding */
+async function rp(){
+  const a = new Uint8Array(await sha('wellsfargo.com'));
+  const typed = $('rp-in').value.trim().toLowerCase().replace(/\.$/,'');
+  const sub = typed.endsWith('.wellsfargo.com');
+  const b = new Uint8Array(await sha(sub ? 'wellsfargo.com' : typed));
+  const ha = hex(a), hb = hex(b);
+  $('rp-a').textContent = ha;
+  $('rp-b').innerHTML = [...hb].map((c,i) => c === ha[i] ? c : `<mark>${c}</mark>`).join('');
+  let bits = 0; a.forEach((x,i) => { let d = x ^ b[i]; while (d){ bits += d & 1; d >>= 1; } });
+  const v = $('rp-v'), same = ha === hb;
+  v.className = 'verdict ' + (same ? 'ok' : 'no');
+  v.textContent = same ? (sub ? '✓ ' + typed + ' is part of wellsfargo.com, so the browser lets it use that site name: MAC matches, sign-in can proceed' : '✓ Same site: MAC matches, key rebuilt, sign-in can proceed')
+                       : `✕ ${bits} of 256 bits differ: MAC fails, no key exists for this site`;
+}
+$('rp-in').oninput = rp; rp();
+
+/* Demo 3: request signing */
+const S = { key:null, keyid:'', nonce:0, lastAccepted:0, accepted:null, opened:Date.now() };
+const ready = (async () => {
+  S.key = await crypto.subtle.generateKey(ALG, true, ['sign','verify']);
+  S.keyid = hex(crypto.getRandomValues(new Uint8Array(8)));
+})();
+const TARGET = 'https://bank.example/api/transfer';
+const base = r =>
+  `"@method": POST\n"@target-uri": ${TARGET}\n"content-digest": ${r.digest}\n"content-type": application/json\n` +
+  `"@signature-params": ("@method" "@target-uri" "content-digest" "content-type");created=${r.created};nonce="${r.nonce}";keyid="${r.keyid}";alg="ecdsa-p256-sha256"`;
+const digestOf = async body => 'sha-256=:' + b64(await sha(body)) + ':';
+async function keySigns(body){
+  const nonce = ++S.nonce; // the key issues the nonce and the time, not the page; taken before any await
+  const r = { body, digest: await digestOf(body), created: Math.floor(Date.now()/1000), nonce, keyid: S.keyid };
+  r.sig = await crypto.subtle.sign(SIG, S.key.privateKey, enc.encode(base(r)));
+  return r;
+}
+async function serverCheck(r){
+  return [
+    !!r.sig,
+    r.keyid === S.keyid,
+    Date.now() - S.opened < 8 * 3600e3,
+    Math.abs(Date.now()/1000 - r.created) <= 300,
+    r.nonce > S.lastAccepted,
+    (await digestOf(r.body)) === r.digest,
+    await crypto.subtle.verify(SIG, S.key.publicKey, r.sig, enc.encode(base(r))),
+  ];
+}
+function show(r, changed){
+  const c = k => changed.includes(k) ? ' class="chg"' : '';
+  $('req-http').innerHTML =
+`<span class="k">POST</span> /api/transfer HTTP/1.1
+Content-Type: application/json
+Content-Digest: <span${c('digest')}>${r.digest}</span>
+Signature-Input: sig1=(…);created=${r.created};nonce=<span${c('nonce')}>"${r.nonce}"</span>;keyid="${r.keyid}";alg="ecdsa-p256-sha256"
+Signature: sig1=:<span${c('sig')}>${b64(r.sig).slice(0,40)}…</span>:
+
+<span${c('body')}>${r.body}</span>`;
+}
+const WHY = {
+  0:'✕ Rejected at step 1: the request carries no signature',
+  1:'✕ Rejected at step 2: no sign-in vouched for that session key',
+  2:'✕ Rejected at step 3: the session has expired',
+  3:'✕ Rejected at step 4: the timestamp is more than 5 minutes old',
+  4:'✕ Rejected at step 5: that nonce was already used (a replay)',
+  5:'✕ Rejected at step 6: the body doesn’t match its digest',
+  6:'✕ Rejected at step 7: the signature doesn’t verify',
+};
+let queue = Promise.resolve();
+function act(a){ return (queue = queue.then(() => actNow(a))); } // one request at a time, like the real server
+async function actNow(a){
+  await ready;
+  let r, changed = [];
+  const body = `{"to":"savings","amount":25,"ref":${S.nonce + 1}}`;
+  const to900 = s => s.replace('"amount":25', '"amount":900');
+  if (a === 'honest') r = await keySigns(body);
+  if (a === 'edit'){ r = await keySigns(body); r.body = to900(r.body); changed = ['body']; }
+  if (a === 'fix'){ r = await keySigns(body); r.body = to900(r.body); r.digest = await digestOf(r.body); changed = ['body','digest']; }
+  if (a === 'replay'){
+    if (!S.accepted){
+      document.querySelectorAll('#req-ladder li').forEach(x => x.className = '');
+      $('req-http').textContent = 'Nothing to replay yet.';
+      $('req-v').className='verdict idle'; $('req-v').textContent='Send an honest request first, then replay it'; return;
+    }
+    r = {...S.accepted};
+  }
+  if (a === 'forge'){
+    const mine = await crypto.subtle.generateKey(ALG, true, ['sign','verify']);
+    r = { body: to900(body), created: Math.floor(Date.now()/1000), nonce: S.nonce + 50, keyid: S.keyid };
+    r.digest = await digestOf(r.body);
+    r.sig = await crypto.subtle.sign(SIG, mine.privateKey, enc.encode(base(r)));
+    changed = ['body','digest','sig'];
+  }
+  show(r, changed);
+  const res = await serverCheck(r), fail = res.indexOf(false);
+  document.querySelectorAll('#req-ladder li').forEach((x,i) =>
+    x.className = fail === -1 || i < fail ? 'pass' : i === fail ? 'fail' : 'skip');
+  const v = $('req-v');
+  if (fail === -1){ S.lastAccepted = r.nonce; S.accepted = r; v.className = 'verdict ok'; v.textContent = `✓ Accepted: every check passed (nonce ${r.nonce})`; }
+  else { v.className = 'verdict no'; v.textContent = WHY[fail] || `✕ Rejected at step ${fail + 1}`; }
+}
+document.querySelectorAll('#demo-req [data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
+
+/* Table of contents highlight */
+const links = [...document.querySelectorAll('nav.toc a')];
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) links.forEach(l => l.classList.toggle('on', l.getAttribute('href') === '#' + e.target.id));
+}), {rootMargin:'-40% 0px -55% 0px'});
+document.querySelectorAll('section.ch').forEach(s => io.observe(s));
+document.querySelectorAll('input[type=range]').forEach(r => r.setAttribute('aria-label', r.previousElementSibling.textContent.split(':')[0]));
+
+/* Chapter 0: the math */
+function odds(){
+  const a=+$('m-a').value, p=+$('m-p').value/10/100, y=+$('m-y').value, reuse=$('m-r').checked;
+  $('m-a-v').textContent=a; $('m-p-v').textContent=(p*100).toFixed(1)+'%'; $('m-y-v').textContent=y;
+  const P=1-Math.pow(1-p,a*y);
+  $('m-arc').setAttribute('stroke-dasharray',(P*503).toFixed(1)+' 503');
+  $('m-pct').textContent=P<0.01?'<1%':P>0.999?'>99.9%':Math.round(P*100)+'%';
+  $('m-say').textContent=`Chance at least one of your passwords has leaked within ${y} year${y>1?'s':''}.`+
+    (reuse?' Because you reuse a password, that one leak may also open your other accounts that share it.':'');
+}
+['m-a','m-p','m-y','m-r'].forEach(id=>$(id).oninput=odds); odds();
+function atk(){
+  const n=Math.pow(10,+$('k-n').value), s=+$('k-s').value/10/100;
+  const fmt=x=>x>=1e9?(x/1e9).toLocaleString()+' billion':x>=1e6?(x/1e6).toLocaleString()+' million':Math.round(x).toLocaleString();
+  $('k-n-v').textContent=fmt(n); $('k-s-v').textContent=(s*100).toFixed(1)+'%';
+  $('k-out').textContent=fmt(n*s);
+}
+['k-n','k-s'].forEach(id=>$(id).oninput=atk); atk();
+
+/* Chapter 0: per-person charts (all figures sourced; see captions) */
+const NS='http://www.w3.org/2000/svg';
+const tip=$('tip');
+function hover(el,text){
+  el.addEventListener('mousemove',e=>{tip.textContent=text;tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px';tip.style.opacity=1});
+  el.addEventListener('mouseleave',()=>tip.style.opacity=0);
+}
+function grid(svg,n,cols,cell,gap,colorOf,tipOf,shape){
+  for(let i=0;i<n;i++){
+    const x=(i%cols)*(cell+gap), y=Math.floor(i/cols)*(cell+gap);
+    let el;
+    if(shape==='person'){
+      el=document.createElementNS(NS,'g');
+      const h=document.createElementNS(NS,'circle'); h.setAttribute('cx',x+cell/2); h.setAttribute('cy',y+cell*0.28); h.setAttribute('r',cell*0.22);
+      const b=document.createElementNS(NS,'rect'); b.setAttribute('x',x+cell*0.18); b.setAttribute('y',y+cell*0.54); b.setAttribute('width',cell*0.64); b.setAttribute('height',cell*0.46); b.setAttribute('rx',cell*0.2);
+      el.append(h,b); el.setAttribute('fill',colorOf(i));
+    } else {
+      el=document.createElementNS(NS,'rect'); el.setAttribute('x',x); el.setAttribute('y',y); el.setAttribute('width',cell); el.setAttribute('height',cell); el.setAttribute('rx',Math.min(4,cell/4)); el.setAttribute('fill',colorOf(i));
+    }
+    if(tipOf) hover(el,tipOf(i));
+    svg.appendChild(el);
+  }
+}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+grid($('pp-people'),100,20,18,2,i=>i<76?css('--p'):css('--line'),i=>i<76?'Online: 76 of 100 people (6.3 billion), ITU 2026':'Offline: 24 of 100 people (about 2 billion), ITU 2026','person');
+grid($('pp-spray'),100,10,18,2,i=>i<85?css('--p'):css('--line'),i=>i<85?'Already in a known leak: 85 of 100 targeted usernames (MDDR 2025)':'Not found in known leaks: 15 of 100');
+grid($('pp-honey'),100,10,18,2,i=>i<36?css('--no'):i<90?css('--warn'):css('--line'),i=>i<36?'Hijacked: 36 of 100 leaked test accounts':i<90?'Accessed by strangers but not hijacked: 54 more (90 accessed in total)':'Never accessed: 10 of 100');
+const ENT=new Set([137,342,519,688,903]);
+grid($('pp-ent'),1000,40,4,1,i=>ENT.has(i)?css('--no'):css('--line'),i=>ENT.has(i)?'Compromised in January 2020: about 5 in every 1,000 business accounts':'Not compromised that month');
+(function speed(){
+  const svg=$('pp-speed'), rows=[['Posted on paste sites',80],['Posted on forums',60],['Spread by malware',40]];
+  rows.forEach(([label,v],i)=>{
+    const y=12+i*44;
+    const t=document.createElementNS(NS,'text'); t.setAttribute('x',0); t.setAttribute('y',y+15); t.setAttribute('font-size',13); t.setAttribute('fill',css('--ink')); t.textContent=label; svg.appendChild(t);
+    const bg=document.createElementNS(NS,'rect'); bg.setAttribute('x',150); bg.setAttribute('y',y); bg.setAttribute('width',220); bg.setAttribute('height',20); bg.setAttribute('rx',4); bg.setAttribute('fill',css('--line')); svg.appendChild(bg);
+    const r=document.createElementNS(NS,'rect'); r.setAttribute('x',150); r.setAttribute('y',y); r.setAttribute('width',220*v/100); r.setAttribute('height',20); r.setAttribute('rx',4); r.setAttribute('fill',css('--p')); svg.appendChild(r);
+    hover(r,`${label}: ${v}% of strangers' accesses came within 25 days (IMC 2016)`);
+    const n=document.createElementNS(NS,'text'); n.setAttribute('x',378); n.setAttribute('y',y+15); n.setAttribute('font-size',13); n.setAttribute('font-weight',800); n.setAttribute('fill',css('--ink')); n.textContent=v+'%'; svg.appendChild(n);
+  });
+})();
+const t0=performance.now();
+(function tick(){ $('pp-count').textContent=Math.floor((performance.now()-t0)/1000*7000).toLocaleString(); requestAnimationFrame(tick); })();
+</script>
+<script src="site.js"></script>
+</body>
+</html>

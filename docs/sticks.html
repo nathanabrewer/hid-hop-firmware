@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HID-HOP Lite and HID-HOP Pro: two sticks, one open firmware</title>
+<meta name="description" content="HID-HOP comes as two sticks running the same open firmware. Pro adds a secure element and, bought from us, runs only signed firmware. Here is the difference, and why an open design is sold locked.">
+<link rel="icon" href="images/hopguy.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bungee&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<script>try{if(localStorage.getItem("hidhop-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
+<style>
+  .split { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.5rem; }
+  .split > * { min-width: 0; }
+  .split p { margin: 0 0 0.9rem; }
+
+  /* The comparison is wider than a phone. It scrolls inside its own box so
+     the page itself never scrolls sideways. */
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--card); }
+  table.compare { border-collapse: collapse; width: 100%; min-width: 46rem; }
+  table.compare th, table.compare td { text-align: left; padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.compare tr:last-child th, table.compare tr:last-child td { border-bottom: 0; }
+  table.compare thead th { font-size: 0.9rem; color: var(--soft); vertical-align: bottom; }
+  table.compare thead th.ours { color: var(--ink); border-bottom: 3px solid var(--hop); }
+  table.compare tbody th { font-weight: 700; max-width: 15rem; }
+  table.compare tbody th small { display: block; font-weight: 400; color: var(--soft); }
+  /* Each verdict is a word first; the colour only repeats it. */
+  .v { font-weight: 700; white-space: nowrap; }
+  .v small { display: block; font-weight: 400; color: var(--soft); white-space: normal; }
+  .v.yes { color: var(--yes); }
+  .v.part { color: var(--part); }
+  .v.no { color: var(--no); }
+  .v.na { color: var(--soft); font-weight: 400; }
+
+  /* The rendering has its own dark backdrop, so it sits in a frame that
+     reads the same in either theme. */
+  figure.render { margin: 0; max-width: 34rem; }
+  figure.render img { width: 100%; height: auto; display: block; border-radius: 0.6rem; border: 1px solid var(--line); }
+  figure.render figcaption { font-size: 0.9rem; color: var(--soft); margin-top: 0.6rem; }
+
+  @media (max-width: 52rem) { .split { grid-template-columns: 1fr; gap: 1rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <a class="wordmark" href="./">HID-HOP</a>
+  <nav class="top" aria-label="Site">
+    <a href="explained.html">How it protects you</a>
+    <a href="sticks.html" aria-current="page">The sticks</a>
+    <a href="./#status">What works</a>
+    <a href="flash.html">Flash a dongle</a>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
+  </nav>
+</header>
+
+<main>
+<div class="page-top">
+  <h1><span>Two sticks.</span><span class="two">One open firmware.</span></h1>
+  <p class="lede">HID-HOP Lite is the low-cost way in. HID-HOP Pro adds a secure element chip and, when it comes from us, is locked so that only signed firmware runs on it. Both run the same firmware, and anyone can read it.</p>
+  <p class="note">Neither stick is for sale yet. The first ten Pro boards exist and are being tested. Prices on this page are aims, not offers.</p>
+</div>
+
+<section id="both">
+  <h2>What both sticks do</h2>
+  <div class="more">
+    <div>
+      <h3>Your phone types for you</h3>
+      <p>Tap a login on your iPhone and the stick types it into the computer it is plugged into, as an ordinary USB keyboard. Nothing is installed on the computer.</p>
+    </div>
+    <div>
+      <h3>A security key</h3>
+      <p>The same stick signs you in to sites that accept a FIDO2 security key or a passkey, with a press of its button.</p>
+    </div>
+    <div>
+      <h3>Open firmware</h3>
+      <p>Everything the stick runs is published, including the security key and the checks on an update.</p>
+    </div>
+  </div>
+</section>
+
+<section id="which">
+  <h2>Which is which</h2>
+  <p class="intro">The difference is one chip, and what that chip makes possible.</p>
+  <div class="pair-cards">
+    <div class="cardbox">
+      <h3>HID-HOP Lite</h3>
+      <p class="price">Aiming for $20 to $25 <small>planned</small></p>
+      <ul>
+        <li>No secure element. Keys are kept in the main chip's memory.</li>
+        <li>Stops phishing and leaked passwords, the attacks that reach most people.</li>
+        <li>Does not stop someone who takes the stick and has laboratory tools.</li>
+        <li>The firmware already runs on some nRF52840 dongles you can buy today. <a href="flash.html">Flash one yourself.</a></li>
+      </ul>
+    </div>
+    <div class="cardbox pro">
+      <h3>HID-HOP Pro</h3>
+      <p class="price">Aiming for $89 <small>planned</small></p>
+      <ul>
+        <li>A secure element chip on the board, made to hold keys that cannot be read back out.</li>
+        <li>Bought from us, it runs only firmware we signed.</li>
+        <li>A bare circuit board whose edge is the USB plug, with one button and two lights.</li>
+        <li>On the first boards the secure element is detected and identified. Keys are not kept in it yet.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="board">
+  <h2>The Pro board, both sides</h2>
+  <p class="intro">The design as drawn, with the artwork that is printed on it. The parts are on top. The back carries the name, HOP Guard and the QR code that leads to this site.</p>
+  <figure class="render">
+    <img src="images/stick-render.png" width="1132" height="1500" alt="A rendering of the HID-HOP Pro board from above and below. The top shows the gold USB contacts, a button, two lights, small chips and the radio module. The bottom shows a QR code on the plug, the HID-HOP name and the purple HOP Guard mascot holding a shield with a key on it, with small coloured stars around the edge.">
+    <figcaption>A rendering from the board's design files. <a href="./#held">The photographs of a real board are on the home page.</a></figcaption>
+  </figure>
+</section>
+
+<section id="locked">
+  <h2>Open firmware, locked stick</h2>
+  <p class="intro">A Pro stick that comes from us is locked. That is not because anything is hidden.</p>
+  <div class="split">
+    <div>
+      <h3>Why it is locked</h3>
+      <p>A security key is worth trusting only if nobody who handled it before you, or who borrows it for a minute, could have put different firmware on it. So a Pro stick we sell accepts an update only when we have signed it, and its programming port is closed.</p>
+      <p>Open tells you what the stick runs. Locked tells you it is still running that.</p>
+    </div>
+    <div>
+      <h3>Build your own</h3>
+      <p>The source is public. Build it, change it, and put it on a dongle you already own or a board you made. A stick you build answers to you: your signing key, your decision about locking it.</p>
+      <p>We may offer bare boards for builders too. The sticks we sell assembled are a slightly different board and leave us locked, so the two cannot be mistaken for each other.</p>
+    </div>
+  </div>
+  <p class="note" style="margin-top:1.6rem">Where this stands: the first Pro boards start only signed firmware and have taken a signed update over USB. The tests that hand one a bad update, to watch it refuse, are still to be run on the board. Closing the programming port for good needs a newer revision of the radio module than those ten boards carry, which is one reason they are test units.</p>
+</section>
+
+<section id="compare">
+  <h2>Where each one stands</h2>
+  <p class="intro">Protection depends on what you are protecting against. The Pro column is what the finished stick is designed to do, not a test result.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Comparison of ways to sign in">
+  <table class="compare">
+    <thead>
+      <tr>
+        <th scope="col">Threat</th>
+        <th scope="col">Password and app codes</th>
+        <th scope="col">Passkeys synced by a cloud account</th>
+        <th scope="col">A certified security key</th>
+        <th scope="col" class="ours">HID-HOP Lite</th>
+        <th scope="col" class="ours">HID-HOP Pro, design goal</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Phishing <small>A fake page asks for your sign-in</small></th>
+        <td><span class="v no">Exposed</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+      </tr>
+      <tr>
+        <th scope="row">A leaked password database <small>Your password turns up in a breach</small></th>
+        <td><span class="v part">Partly <small>codes help</small></span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Your cloud account is taken over</th>
+        <td><span class="v part">Partly</span></td>
+        <td><span class="v no">Exposed <small>the keys sync with the account</small></span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v yes">Protected</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Malware on your computer <small>It can use a session you opened. It cannot copy the key.</small></th>
+        <td><span class="v no">Exposed</span></td>
+        <td><span class="v part">Partly</span></td>
+        <td><span class="v part">Partly</span></td>
+        <td><span class="v part">Partly</span></td>
+        <td><span class="v part">Partly</span></td>
+      </tr>
+      <tr>
+        <th scope="row">The stick is stolen by someone with laboratory tools</th>
+        <td><span class="v na">Does not apply</span></td>
+        <td><span class="v na">Does not apply</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v no">Exposed</span></td>
+        <td><span class="v yes">Protected <small>secure element</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">Different firmware is loaded while it is out of your sight</th>
+        <td><span class="v na">Does not apply</span></td>
+        <td><span class="v na">Does not apply</span></td>
+        <td><span class="v yes">Protected</span></td>
+        <td><span class="v no">Exposed</span></td>
+        <td><span class="v yes">Protected <small>signed firmware, closed port</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">You can read the firmware and build it yourself</th>
+        <td><span class="v na">Does not apply</span></td>
+        <td><span class="v no">No</span></td>
+        <td><span class="v no">Usually no</span></td>
+        <td><span class="v yes">Yes</span></td>
+        <td><span class="v yes">Yes</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Certified or audited by someone outside</th>
+        <td><span class="v na">Does not apply</span></td>
+        <td><span class="v yes">Yes</span></td>
+        <td><span class="v yes">Yes</span></td>
+        <td><span class="v no">Not yet</span></td>
+        <td><span class="v part">Planned</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note" style="margin-top:1.6rem">If the threat you care about is the last row, buy a certified key today and register a HID-HOP beside it. We would rather you had the right key than ours.</p>
+</section>
+
+<section id="next">
+  <h2>Look closer</h2>
+  <div class="more">
+    <div>
+      <h3>How it protects you</h3>
+      <p>The cryptography, explained and runnable in your browser, with every outside number sourced.</p>
+      <a href="explained.html">Read the guide</a>
+    </div>
+    <div>
+      <h3>What works today</h3>
+      <p>The guest list: what has been seen working on real hardware, what is built, and what is not.</p>
+      <a href="./#status">See the list</a>
+    </div>
+    <div>
+      <h3>Read the firmware</h3>
+      <p>The source for both sticks, the security key and the update checks.</p>
+      <a href="https://github.com/nathanabrewer/hid-hop-firmware">Source on GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The sticks</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a></p></nav>
+  <p>HID-HOP is a prototype made by one person. It is not FIDO Certified and has not had an outside security audit. On the first Pro boards, keys are kept in the main chip's memory, not in the secure element. Register it as a second key next to one you already trust.</p>
+  <p>HID-HOP supports open standards under its own name: FIDO2, WebAuthn and USB HID. It is not affiliated with any other maker of security keys or password managers.</p>
+</footer>
+
+</div>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HID-HOP Web Flasher</title>
+<style>
+  :root{
+    /* palette sampled directly from the HID-HOP logo (docs/images/hopguy.png) */
+    --bg:#070607; --panel:#140a18; --border:#3a1d4a; --text:#f0e6f5;
+    --muted:#a98bb8;
+    --accent:#940dc1;   /* mascot purple */
+    --accent2:#c515d7;  /* magenta-purple */
+    --hot:#ff5af6;      /* hot pink-magenta of the HID-HOP lettering */
+    --good:#3fb950; --bad:#f85149; --warn:#d29922;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    background:
+      radial-gradient(900px 500px at 50% -8%, rgba(148,13,193,.30), transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+    color:var(--text); line-height:1.5;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:32px 20px 80px}
+  header h1{font-size:1.9rem; margin:0 0 4px}
+  header p{color:var(--muted); margin:0 0 24px}
+  .card{
+    background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:20px 22px; margin:0 0 20px;
+  }
+  .card h2{font-size:1.1rem; margin:0 0 12px}
+  button{
+    font:inherit; font-weight:600; border:0; border-radius:8px; cursor:pointer;
+    padding:11px 18px; color:#fff; transition:filter .15s;
+    background:linear-gradient(135deg, var(--accent), var(--accent2));
+  }
+  button:hover:not(:disabled){filter:brightness(1.1)}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  button.ghost{background:transparent; border:1px solid var(--border); color:var(--text)}
+  .tab{flex:1 1 auto; min-width:180px}
+  .tab.ghost{filter:none}
+  a[download]{display:inline-block;margin-top:4px;font-weight:600;color:#fff;text-decoration:none;
+    padding:9px 16px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  a[download]:hover{filter:brightness(1.1)}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+  .step{display:flex; gap:12px; margin:0 0 14px}
+  .step .n{
+    flex:0 0 26px; height:26px; border-radius:50%; background:var(--border);
+    display:grid; place-items:center; font-size:.8rem; font-weight:700; color:var(--text);
+  }
+  .step .body{flex:1}
+  .step .body b{display:block}
+  .step .body span{color:var(--muted); font-size:.92rem}
+  code{background:#010409; padding:2px 6px; border-radius:5px; font-size:.88em}
+  kbd{background:#21262d;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.85em}
+  #progwrap{margin-top:14px; display:none}
+  #progbar{height:10px; background:#010409; border-radius:6px; overflow:hidden}
+  #progfill{height:100%; width:0%; background:var(--good); transition:width .2s}
+  #progtext{font-size:.85rem; color:var(--muted); margin-top:6px}
+  #log{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.8rem;
+    background:#010409; border:1px solid var(--border); border-radius:8px;
+    padding:12px; height:170px; overflow:auto; white-space:pre-wrap; margin-top:14px; display:none;
+  }
+  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:.78rem;font-weight:600;border:1px solid}
+  .badge.ok{color:var(--good);border-color:var(--good)}
+  .badge.no{color:var(--bad);border-color:var(--bad)}
+  .thanks{border-color:#2f4b2f}
+  .thanks a{color:var(--accent);text-decoration:none}
+  .thanks a:hover{text-decoration:underline}
+  .heart{color:#f778ba}
+  .muted{color:var(--muted)}
+  .notice{background:#1c2128;border-left:3px solid var(--warn);padding:10px 14px;border-radius:0 8px 8px 0;font-size:.9rem;margin:0 0 16px}
+  footer{color:var(--muted);font-size:.82rem;text-align:center;margin-top:32px}
+  footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p style="margin:0 0 18px;font-size:.92rem"><a href="./" style="color:var(--text);text-decoration:none;font-weight:700">&larr; HID-HOP home</a></p>
+  <header style="text-align:center">
+    <img src="images/hopguy.png" alt="HID-HOP" width="120" height="120"
+         style="image-rendering:auto;filter:drop-shadow(0 0 26px rgba(255,90,246,.45));margin-bottom:6px">
+    <h1 style="background:linear-gradient(90deg,#ff5af6,#940dc1);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">HID-HOP Web Flasher</h1>
+    <p style="max-width:540px;margin:0 auto 24px">Get the HID-HOP firmware onto your nRF52840 dongle — no toolchain, no compiling. Pick your dongle below.</p>
+    <a href="sticks.html" style="display:inline-flex;align-items:center;gap:10px;margin:0 auto 24px;padding:8px 16px 8px 8px;border:1px solid var(--border);border-radius:999px;background:var(--panel);color:var(--text);text-decoration:none;font-size:.92rem">
+      <img src="images/marketing/hopguard.jpg" alt="" width="32" height="32" style="border-radius:50%">
+      <span>HID-HOP Lite and Pro: the two sticks compared &rarr;</span>
+    </a>
+  </header>
+
+  <div class="card">
+    <h2>Which dongle do you have?</h2>
+    <p class="muted" style="margin-top:0">Two kinds of nRF52840 dongles, two ways to flash. Not sure? If plugging it in while double-tapping a reset shows up as a <b>USB drive</b>, it's drag-and-drop (Option 1).</p>
+    <div class="row" role="tablist">
+      <button id="tabUf2" class="tab" type="button">📁 Drag-and-drop (.uf2)</button>
+      <button id="tabSerial" class="tab ghost" type="button">⚡ Browser flash (Raytac)</button>
+    </div>
+  </div>
+
+  <!-- ===== Option 1: UF2 drag-and-drop ===== -->
+  <section id="panelUf2" class="card">
+    <h2>Option 1 · Drag-and-drop a <code>.uf2</code></h2>
+    <p class="muted" style="margin-top:0">For <b>Seeed XIAO nRF52840</b>, <b>Makerdiary MDK</b>, and other Adafruit-bootloader dongles. Can't really go wrong — it's just copying a file.</p>
+    <div class="step"><div class="n">1</div><div class="body"><b>Download the firmware</b><span><a id="uf2dl" href="firmware/hid-hop-xiao.uf2" download>⬇ hid-hop-xiao.uf2</a></span></div></div>
+    <div class="step"><div class="n">2</div><div class="body"><b>Enter bootloader</b><span>Plug the dongle in and <b>double-tap the RESET button</b>. A USB drive appears (e.g. <code>XIAO-SENSE</code> / <code>NRF52BOOT</code>).</span></div></div>
+    <div class="step"><div class="n">3</div><div class="body"><b>Drag it on</b><span>Copy <code>hid-hop-xiao.uf2</code> onto that drive. The dongle flashes, reboots automatically, and comes up as a USB HID device. Done.</span></div></div>
+  </section>
+
+  <!-- ===== Option 2: WebSerial Nordic DFU ===== -->
+  <section id="panelSerial" class="card" style="display:none">
+    <h2>Option 2 · Flash in the browser</h2>
+    <p class="muted" style="margin-top:0">For the <b>Raytac MDBT50Q-CX-40</b> dongle (Nordic Open DFU bootloader) — flashed over Web Serial.</p>
+    <div id="compat" class="notice">Checking browser compatibility…</div>
+    <div class="step"><div class="n">1</div><div class="body"><b>Enter DFU mode</b><span>Unplug the dongle. <b>Hold the button</b> and plug it back in while holding. Release after ~1 second.</span></div></div>
+    <div class="step"><div class="n">2</div><div class="body"><b>Connect &amp; flash</b><span>Click below and pick the dongle's serial port (often <code>Open DFU Bootloader</code> or an <code>nRF</code> port).</span></div></div>
+    <div class="row" style="margin-top:6px">
+      <button id="flashBtn" disabled>Connect &amp; Flash</button>
+      <button id="logBtn" class="ghost" type="button">Show log</button>
+      <span id="status" class="muted">Idle.</span>
+    </div>
+    <div id="progwrap">
+      <div id="progbar"><div id="progfill"></div></div>
+      <div id="progtext"></div>
+    </div>
+    <div id="log"></div>
+  </section>
+
+  <div class="card thanks">
+    <h2>Shoutouts &amp; thanks <span class="heart">♥</span></h2>
+    <p class="muted" style="margin-top:0">This flasher exists because of the folks in our
+      <a href="https://github.com/nathanabrewer/hid-hop-firmware/issues" target="_blank" rel="noopener">issues</a>:</p>
+    <ul>
+      <li><b><a href="https://github.com/drhaitch" target="_blank" rel="noopener">@drhaitch</a></b> —
+        for asking the obvious-in-hindsight question: <i>"can I just get a compiled firmware and drop it on the dongle?"</i>
+        You were right to ask. This page is the answer. 🙌</li>
+      <li><b><a href="https://github.com/jacobmarciniec" target="_blank" rel="noopener">@jacobmarciniec</a></b> —
+        for jumping in to help a stranger compile it, README-in-hand, and being lovely about it.
+        That kindness is the whole vibe. 🤝</li>
+    </ul>
+    <p class="muted" style="margin-bottom:0">Thank you both. Open hardware is better with people like you in the threads.</p>
+  </div>
+
+  <footer>
+    HID-HOP · nRF52840 BLE&#8202;→&#8202;USB HID bridge ·
+    <a href="https://github.com/nathanabrewer/hid-hop-firmware" target="_blank" rel="noopener">source on GitHub</a><br>
+    Drag-and-drop UF2, or Nordic Secure DFU over the Web Serial API.<br>
+    <span id="fwinfo" class="muted">firmware build: loading…</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- Nordic Secure DFU over Web Serial ---------- */
+/* Firmware artifacts (extracted from the DFU package at build time) */
+const FW_DAT = "firmware/zephyr.dat";
+const FW_BIN = "firmware/zephyr.bin";
+
+/* DFU opcodes */
+const OP = { CREATE:0x01, SET_PRN:0x02, CALC_CRC:0x03, EXECUTE:0x04, MTU_GET:0x07, SELECT:0x06, WRITE:0x08, RESPONSE:0x60 };
+const OBJ = { COMMAND:0x01, DATA:0x02 };
+const RES_SUCCESS = 0x01;
+
+/* ----- CRC32 (IEEE, same as zlib / Nordic) ----- */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320 ^ (c>>>1) : c>>>1; t[n]=c>>>0; }
+  return t;
+})();
+function crc32(bytes, seed){
+  // seed is a previously-returned crc (running CRC across objects); 0 to start fresh
+  let crc = (seed===undefined ? 0 : seed) ^ 0xFFFFFFFF;
+  for (let i=0;i<bytes.length;i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc>>>8);
+  return (crc ^ 0xFFFFFFFF)>>>0;
+}
+
+/* ----- SLIP encode/decode (RFC 1055) ----- */
+const SLIP_END=0xC0, SLIP_ESC=0xDB, SLIP_ESC_END=0xDC, SLIP_ESC_ESC=0xDD;
+function slipEncode(data){
+  // Trailing END only. A leading END would put C0 C0 between consecutive
+  // packets => an empty frame the bootloader answers with a spurious reply.
+  const out=[];
+  for (const b of data){
+    if (b===SLIP_END){ out.push(SLIP_ESC,SLIP_ESC_END); }
+    else if (b===SLIP_ESC){ out.push(SLIP_ESC,SLIP_ESC_ESC); }
+    else out.push(b);
+  }
+  out.push(SLIP_END);
+  return Uint8Array.from(out);
+}
+class SlipDecoder{
+  constructor(){ this.buf=[]; this.esc=false; }
+  /* push raw bytes, returns array of complete frames (Uint8Array) */
+  push(chunk){
+    const frames=[];
+    for (const b of chunk){
+      if (this.esc){
+        this.buf.push(b===SLIP_ESC_END?SLIP_END:b===SLIP_ESC_ESC?SLIP_ESC:b);
+        this.esc=false; continue;
+      }
+      if (b===SLIP_ESC){ this.esc=true; continue; }
+      if (b===SLIP_END){
+        if (this.buf.length){ frames.push(Uint8Array.from(this.buf)); this.buf=[]; }
+        continue;
+      }
+      this.buf.push(b);
+    }
+    return frames;
+  }
+}
+
+/* ----- UI helpers ----- */
+const $ = s => document.querySelector(s);
+const statusEl=$("#status"), logEl=$("#log"), flashBtn=$("#flashBtn");
+const progWrap=$("#progwrap"), progFill=$("#progfill"), progText=$("#progtext");
+function log(msg){ const t=new Date().toISOString().substr(11,8); logEl.textContent+=`[${t}] ${msg}\n`; logEl.scrollTop=logEl.scrollHeight; }
+function hex(bytes){ return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(" "); }
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+function setStatus(msg,cls){ statusEl.textContent=msg; statusEl.className=cls||"muted"; }
+function setProgress(done,total,label){
+  progWrap.style.display="block";
+  const pct = total?Math.round(done/total*100):0;
+  progFill.style.width=pct+"%";
+  progText.textContent=`${label} — ${pct}% (${(done/1024).toFixed(1)} / ${(total/1024).toFixed(1)} KB)`;
+}
+
+/* ----- DFU transport ----- */
+class SerialDfu{
+  constructor(port){ this.port=port; this.decoder=new SlipDecoder(); this.pending=null; this.reading=false; this.mtu=64; }
+  async open(){
+    await this.port.open({ baudRate:115200 });
+    this.writer=this.port.writable.getWriter();
+    this.reader=this.port.readable.getReader();
+    this._readLoop();           // starts consuming; pending===null -> frames discarded
+    await this.writer.write(Uint8Array.from([SLIP_END]));  // terminate any partial frame on the device
+    await sleep(400);           // flush stale responses left over from prior attempts
+    this.decoder=new SlipDecoder();   // drop any half-frame, start clean
+  }
+  async close(){
+    try{ if(this.reader){ await this.reader.cancel(); this.reader.releaseLock(); } }catch(e){}
+    try{ if(this.writer){ this.writer.releaseLock(); } }catch(e){}
+    try{ await this.port.close(); }catch(e){}
+  }
+  async _readLoop(){
+    this.reading=true;
+    try{
+      while(this.reading){
+        const {value,done}=await this.reader.read();
+        if(done) break;
+        if(!value) continue;
+        for(const frame of this.decoder.push(value)){
+          // Correlate replies to the in-flight request by echoed opcode (frame[1]).
+          // Anything else is a stale/leftover frame from a prior attempt — discard it
+          // so a single buffered response can't shift every reply by one.
+          if(this.pending && frame.length>=2 && frame[0]===OP.RESPONSE && frame[1]===this.pending.op){
+            const p=this.pending; this.pending=null; p.resolve(frame);
+          } else {
+            log("RX(skip stale) " + hex(frame));
+          }
+        }
+      }
+    }catch(e){ if(this.pending){ this.pending.reject(e); this.pending=null; } }
+  }
+  /* send raw bytes (no response expected) */
+  async writeRaw(bytes){ await this.writer.write(slipEncode(bytes)); }
+  /* send a request and await the SLIP response frame */
+  async request(bytes, timeoutMs=5000){
+    if(this.pending) throw new Error("request already in flight");
+    const reqOp = bytes[0];
+    const p = new Promise((resolve,reject)=>{ this.pending={resolve,reject,op:reqOp}; });
+    const timer = setTimeout(()=>{ if(this.pending){ this.pending.reject(new Error("DFU response timeout (op 0x"+reqOp.toString(16)+")")); this.pending=null; } }, timeoutMs);
+    log("TX " + hex(bytes));
+    await this.writer.write(slipEncode(bytes));
+    const frame = await p; clearTimeout(timer);
+    log("RX " + hex(frame));
+    if(frame.length<3)
+      throw new Error("Unexpected reply ["+hex(frame)+"] — is this dongle in Nordic DFU mode? (UF2 dongles use Option 1 instead.)");
+    const op=frame[1], result=frame[2];
+    if(result!==RES_SUCCESS) throw new Error(`DFU op 0x${op.toString(16)} failed, result 0x${result.toString(16)}`);
+    return frame.slice(3); // payload
+  }
+  /* send one OBJECT_WRITE (0x08) packet and await its PRN CRC receipt (opcode 0x03).
+     With PRN=1 the device acks every packet, giving lockstep flow control. */
+  async writeObjectAwaitCrc(data, timeoutMs=5000){
+    if(this.pending) throw new Error("request already in flight");
+    const pkt = new Uint8Array(data.length+1);
+    pkt[0]=OP.WRITE; pkt.set(data,1);
+    const p = new Promise((resolve,reject)=>{ this.pending={resolve,reject,op:OP.CALC_CRC}; });
+    const timer = setTimeout(()=>{ if(this.pending){ this.pending.reject(new Error("PRN receipt timeout")); this.pending=null; } }, timeoutMs);
+    await this.writer.write(slipEncode(pkt));
+    const frame = await p; clearTimeout(timer);
+    if(frame.length>=3 && frame[2]!==RES_SUCCESS)
+      throw new Error("PRN receipt error: result 0x"+frame[2].toString(16)+" ["+hex(frame)+"]");
+    if(frame.length<11) throw new Error("short PRN receipt ["+hex(frame)+"]");
+    const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+    return { offset:dv.getUint32(3,true), crc:dv.getUint32(7,true) };
+  }
+  /* high-level ops */
+  async setPrn(n){ await this.request([OP.SET_PRN, n&0xff, (n>>8)&0xff]); }
+  async getMtu(){
+    const pl = await this.request([OP.MTU_GET]);
+    if(pl.length>=2){ this.mtu = pl[0] | (pl[1]<<8); }
+    return this.mtu;
+  }
+  async select(objType){
+    const pl = await this.request([OP.SELECT, objType]);
+    if(pl.length<12) throw new Error("Short SELECT reply ("+pl.length+"B) — bootloader isn't speaking Nordic Secure DFU. If this is a drag-and-drop dongle, use Option 1.");
+    const dv = new DataView(pl.buffer, pl.byteOffset, pl.byteLength);
+    return { maxSize:dv.getUint32(0,true), offset:dv.getUint32(4,true), crc:dv.getUint32(8,true) };
+  }
+  async createObject(objType,size){
+    const b=[OP.CREATE,objType, size&0xff,(size>>8)&0xff,(size>>16)&0xff,(size>>>24)&0xff];
+    await this.request(b);
+  }
+  async calcCrc(){
+    const pl=await this.request([OP.CALC_CRC]);
+    if(pl.length<8) throw new Error("Short CRC reply ("+pl.length+"B)");
+    const dv=new DataView(pl.buffer,pl.byteOffset,pl.byteLength);
+    return { offset:dv.getUint32(0,true), crc:dv.getUint32(4,true) };
+  }
+  async execute(){ await this.request([OP.EXECUTE], 10000); }
+}
+
+/* ----- transfer an image in <=maxChunk objects, PRN-flow-controlled, with per-object retry -----
+   Requires PRN=1 (device acks a CRC after every OBJECT_WRITE packet). */
+async function streamObject(dfu, objType, data, maxChunk, startCrc, onProgress){
+  let offset=0, crc=startCrc||0;
+  // worst-case SLIP doubles every byte, and 1 byte is the opcode -> (mtu-1)/2 - 1
+  const w = Math.max(1, Math.floor((dfu.mtu-1)/2) - 1);
+  while(offset<data.length){
+    const objLen = Math.min(maxChunk, data.length-offset);
+    let ok=false;
+    for(let attempt=1; attempt<=3 && !ok; attempt++){
+      // CREATE resets this object — on retry the device discards the partial and CRC reverts to `crc`
+      await dfu.createObject(objType, objLen);
+      let objCrc=crc, good=true;
+      for(let o=0;o<objLen;o+=w){
+        const pkt = data.subarray(offset+o, offset+Math.min(o+w,objLen));
+        const r = await dfu.writeObjectAwaitCrc(pkt);
+        objCrc = crc32(pkt, objCrc);
+        if(r.crc!==objCrc){
+          log(`packet CRC mismatch @${offset+o} (dev 0x${r.crc.toString(16)} != 0x${objCrc.toString(16)}), retry ${attempt}`);
+          good=false; break;
+        }
+      }
+      if(good){
+        const res = await dfu.calcCrc();   // final confirm for the object
+        if(res.crc===objCrc){ await dfu.execute(); crc=objCrc; ok=true; }
+        else log(`object CRC mismatch @${offset} (dev 0x${res.crc.toString(16)} != 0x${objCrc.toString(16)}), retry ${attempt}`);
+      }
+    }
+    if(!ok) throw new Error(`object failed after 3 attempts at offset ${offset}`);
+    offset += objLen;
+    if(onProgress) onProgress(offset, data.length);
+  }
+  return crc;
+}
+
+async function flash(){
+  flashBtn.disabled=true; logEl.style.display="block";
+  try{
+    setStatus("Fetching firmware…");
+    log("Fetching firmware artifacts…");
+    const [datR,binR] = await Promise.all([fetch(FW_DAT),fetch(FW_BIN)]);
+    if(!datR.ok||!binR.ok) throw new Error("Could not load firmware files from this page.");
+    const dat=new Uint8Array(await datR.arrayBuffer());
+    const bin=new Uint8Array(await binR.arrayBuffer());
+    log(`Init packet: ${dat.length} bytes · Firmware: ${(bin.length/1024).toFixed(1)} KB`);
+
+    setStatus("Requesting serial port…");
+    const port = await navigator.serial.requestPort();
+    const dfu = new SerialDfu(port);
+    log("Opening port @ 115200…");
+    await dfu.open();
+
+    setStatus("Negotiating…",""); log("SET_PRN(1)");
+    await dfu.setPrn(1);   // receipt after every packet -> flow control, no buffer overrun
+    try{ await dfu.getMtu(); log("MTU = "+dfu.mtu); }
+    catch(e){ log("MTU_GET unsupported, using "+dfu.mtu); }
+
+    // ---- command object (init packet) ----
+    log("Sending init packet (command object)…");
+    const cmdSel = await dfu.select(OBJ.COMMAND);
+    log(`  command obj max size: ${cmdSel.maxSize}`);
+    if(dat.length>cmdSel.maxSize) throw new Error("init packet larger than device command buffer");
+    await streamObject(dfu, OBJ.COMMAND, dat, cmdSel.maxSize, 0);
+    log("Init packet accepted.");
+
+    // ---- data object (firmware) ----
+    setStatus("Flashing firmware…");
+    log("Streaming firmware (data objects)…");
+    const dataSel = await dfu.select(OBJ.DATA);
+    const maxChunk = dataSel.maxSize || 4096;
+    log(`  data obj max size: ${maxChunk}`);
+    await streamObject(dfu, OBJ.DATA, bin, maxChunk, 0, (done,total)=>setProgress(done,total,"Flashing"));
+
+    log("Transfer complete. Device will reboot.");
+    setStatus("✅ Done! The dongle is rebooting into HID-HOP.","badge ok");
+    progText.textContent="Flash complete.";
+    try{ await dfu.close(); }catch(e){}
+  }catch(err){
+    console.error(err);
+    log("ERROR: "+err.message);
+    setStatus("❌ "+err.message,"badge no");
+  }finally{
+    flashBtn.disabled=false;
+  }
+}
+
+/* ----- compat + wiring ----- */
+(function init(){
+  const c=$("#compat");
+  if(!("serial" in navigator)){
+    c.innerHTML='<b>This browser can’t flash.</b> The Web Serial API is needed. Please use <b>Chrome</b>, <b>Edge</b>, or another Chromium browser on desktop (not iOS/Safari/Firefox).';
+    c.style.borderColor="var(--bad)";
+    flashBtn.disabled=true; flashBtn.title="Web Serial not supported";
+    return;
+  }
+  c.innerHTML='✅ Your browser supports Web Serial. You’re good to go.';
+  c.style.borderColor="var(--good)";
+  flashBtn.disabled=false;
+  flashBtn.addEventListener("click",flash);
+})();
+/* ----- dongle picker tabs ----- */
+function showPanel(which){
+  const uf2 = which==="uf2";
+  $("#panelUf2").style.display = uf2 ? "" : "none";
+  $("#panelSerial").style.display = uf2 ? "none" : "";
+  $("#tabUf2").className = "tab" + (uf2 ? "" : " ghost");
+  $("#tabSerial").className = "tab" + (uf2 ? " ghost" : "");
+}
+$("#tabUf2").addEventListener("click",()=>showPanel("uf2"));
+$("#tabSerial").addEventListener("click",()=>showPanel("serial"));
+
+/* show firmware provenance */
+fetch("firmware/build-info.json").then(r=>r.json()).then(b=>{
+  $("#fwinfo").textContent=`firmware: ${b.board} · commit ${b.git_sha} · ${(b.bin_bytes/1024|0)} KB`;
+}).catch(()=>{ $("#fwinfo").textContent=""; });
+
+$("#logBtn").addEventListener("click",()=>{
+  const v=logEl.style.display!=="none"; logEl.style.display=v?"none":"block";
+  $("#logBtn").textContent=v?"Show log":"Hide log";
+});
+</script>
+</body>
+</html>
