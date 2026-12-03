@@ -127,7 +127,7 @@
     <ul class="facts">
       <li>No account</li>
       <li>No servers of ours</li>
-      <li>Nothing to install on the computer</li>
+      <li>Types with nothing installed on the computer</li>
       <li>Open firmware</li>
     </ul>
     <div class="actions">
@@ -194,11 +194,11 @@
 
 <section id="how">
   <h2>What happens when you tap a login</h2>
-  <p class="intro">Three parts, each doing one job. The computer only ever sees a keyboard.</p>
+  <p class="intro">Three parts, each doing one job.</p>
   <ol class="flow">
     <li><h3>The phone finds the login</h3><p>Your vault lives on your iPhone and opens with Face ID. The browser extension tells the phone which login field has focus, as a keyed fingerprint of the site and never its address.</p></li>
-    <li><h3>You tap it</h3><p>The phone sends the keystrokes to the stick over an encrypted Bluetooth link that only a paired phone can use.</p></li>
-    <li><h3>The stick types it</h3><p>The stick types as a USB keyboard. Nothing is installed on the computer and the extension holds no secrets.</p></li>
+    <li><h3>You tap it</h3><p>The phone sends the keystrokes to the stick over Bluetooth. Making the stick listen only to a paired phone, over an encrypted link, is built and still being checked.</p></li>
+    <li><h3>The stick types it</h3><p>The stick types as a USB keyboard, so typing needs nothing installed. Matching a login to the page uses our browser extension and a small helper app. The extension keeps a pairing key, not your logins.</p></li>
   </ol>
 </section>
 
@@ -212,7 +212,7 @@
         <li>Shows up on a computer as a keyboard, mouse and security key</li>
         <li>Pairs with an iPhone using a code the stick types</li>
         <li>Keyboard and mouse control from the phone</li>
-        <li>Firmware updates over USB, accepted only if signed</li>
+        <li>A signed firmware update, sent over USB</li>
         <li>The secure element is detected and identified</li>
         <li>Status lights that mean one thing each</li>
       </ul>
@@ -220,7 +220,6 @@
       <ul>
         <li>Security key sign-in in Chrome, with a PIN and passkeys</li>
         <li>A log of every sign-in, sent to your phone</li>
-        <li>Face ID on the phone in place of the key's PIN</li>
         <li>Importing a 1Password export into the phone's vault</li>
         <li>A username typed into a computer from one tap</li>
       </ul>
@@ -232,6 +231,7 @@
           <li>AutoFill on the iPhone</li>
           <li>Password and one-time code typed after the username</li>
           <li>Security key sign-in on the Pro stick itself</li>
+          <li>Refusing firmware we did not sign</li>
           <li>Choosing how bright the lights are, or turning them off</li>
         </ul>
       </div>
@@ -239,6 +239,7 @@
         <h3>Not tonight <small>not built yet</small></h3>
         <ul>
           <li>Keys held inside the secure element</li>
+          <li>Approving a sign-in on your phone, redesigned after our own security review</li>
           <li>Backup and restore of the vault</li>
           <li>A second device, and shared family vaults</li>
           <li>Android</li>
@@ -275,7 +276,7 @@
     <li>Within 30 seconds, connect to the stick from the HID-HOP app.</li>
     <li>Your iPhone asks for a code. The stick types six digits into the text box. Enter them on the phone.</li>
   </ol>
-  <p class="note">The iPhone app is in private testing and is not in the App Store yet. The six-digit code is new every time, and it only appears on a computer you can see.</p>
+  <p class="note">The app in the App Store today is the older keyboard and trackpad version. The version that pairs this way runs only on our test phone for now. The six-digit code is new every time, and it only appears on a computer you can see.</p>
 </section>
 
 <section id="sticks">
