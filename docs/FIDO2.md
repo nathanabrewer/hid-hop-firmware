@@ -295,9 +295,12 @@ so every unit of a model presents the same value
   whose credential was touched. A session's clock is the server's time from
   the sign-in plus the stick's uptime, so the host cannot choose `created`
   (by waiting before it asks for a signature it can only make `created` up
-  to 5 seconds older); with the reference verifiers' clock check, a signature is accepted at
-  most about 5 minutes and 6 seconds after it was made, while the stick's
-  clock keeps within the accuracy the verifiers allow
+  to 5 seconds older); with the reference verifiers' clock check, a
+  signature is accepted at most about 5 minutes and 6 seconds after it was
+  made, while the stick's clock keeps within the accuracy the verifiers
+  allow. The server learns that the sign-in vouched for the session key,
+  not that the stick made it: a script running in the origin when the
+  session starts can substitute a key of its own
   (docs/continuous-signing-design.md, section 7). This behaviour, from
   2026-12-05 and 2026-12-06, has not yet been seen working on a stick.
 - Unaudited. Register it as a second key next to one you trust, never alone.

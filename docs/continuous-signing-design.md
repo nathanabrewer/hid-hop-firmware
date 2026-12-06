@@ -13,10 +13,12 @@ been seen working on a stick.
 ## 1. Goal
 
 A web application we control signs **every API request** with a key held in
-the HID-HOP dongle, after one FIDO2 sign-in. The server can then tell that
-each request came from the dongle, in order, while the sign-in was valid. A
-stolen cookie or bearer token is useless on its own, because each request
-needs a signature from the dongle. The dongle dates every signature itself,
+the HID-HOP dongle, after one FIDO2 sign-in. The aim is that the server can
+tell each request came from the dongle, in order, while the sign-in was
+valid; today it can tell only that each was signed with a key the sign-in
+vouched for, not that the dongle made that key (section 7). A stolen cookie
+or bearer token is useless on its own, because each request needs a
+signature with the session key. The dongle dates every signature itself,
 from the server's own time (fixed by the sign-in) plus its uptime, so the
 host cannot choose `created`: by waiting before it asks for a signature, it
 can only make `created` up to 5 seconds older than the signature. The
@@ -346,6 +348,13 @@ get states of their own only once the app can show them.
 
 ## 7. Limits to state plainly
 
+- The server learns that a FIDO2 sign-in vouched for the session key, not
+  that the key was made by the stick: a script running in the origin when
+  the session starts can substitute a key of its own. The person's press
+  then vouches for that key, and the server accepts requests signed with
+  it, with no stick involved, until the session ends (8 hours at most in
+  the reference verifiers). Closing this needs the stick to prove to the
+  server that it made the key; that is not built yet.
 - While a session is open, the dongle signs whatever is asked of it for that
   origin, with no press per request. That's what "continuous" means; the
   time limit, the single origin and the log bound it.
@@ -387,7 +396,9 @@ get states of their own only once the app can show them.
   while the server still trusts the session (the reference verifiers cap a
   session at 8 hours and forget one idle for 10 minutes).
 - On today's dongle (plain flash) the device is the trust anchor only against
-  software attackers. Physical key extraction needs the secure element to
+  software attackers, and for a session only against those that are not
+  running in the origin when it starts (first point above). Physical key
+  extraction needs the secure element to
   resist it. Session keys are in RAM only, so extracting them needs a live
   attack during the session.
 
