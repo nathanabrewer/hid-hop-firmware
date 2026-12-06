@@ -52,7 +52,7 @@
 <body>
 <main class="viz-root">
   <h1>HID-HOP signing console</h1>
-  <p class="sub">A web app whose every API call is signed by the dongle. One FIDO2 sign-in opens the session; after that the dongle signs each request with its own nonce and clock (RFC 9421), and the local API service checks it.</p>
+  <p class="sub">A web app whose every API call is signed by the dongle. One FIDO2 sign-in opens the session; after that the dongle signs each request with its own nonce, and a time it counts from the server's clock (RFC 9421), and the local API service checks it.</p>
 
   <div class="grid">
     <div>
@@ -138,7 +138,10 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'
 const ms = x => x < 10 ? x.toFixed(1) : Math.round(x).toString();
 const sleep = t => new Promise(r => setTimeout(r, t));
 const ERR = {1:'invalid', 2:'no session', 3:'not authorized', 4:'expired', 5:'parameters mismatch', 6:'too long', 7:'clock', 8:'random', 9:'log', 10:'issued values too old'};
-const STALE = 10;     // the dongle signs issued values only within 30 s of issuing them
+const NO_SESSION = 2; // no session, or not this page's: sign in again
+const STALE = 10;     // the dongle signs issued values only within 5 s of issuing them
+const HANDLE_LEN = 16;
+const HANDLE_TAG = new TextEncoder().encode('hidhop-session-v2-handle');
 // Categorical slots 1-4 in fixed order (validated, dark): digest, begin, sign, server.
 const STAGES = [['digest','--s1'], ['begin','--s2'], ['sign','--s3'], ['server','--s4']];
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -199,7 +202,11 @@ class Dongle {
   }
 }
 const dongle = new Dongle();
-let session = null;   // {sid, origin, expires, signed}
+// {sid, origin, expires, signed, handle}. The handle is made at ACTIVATE from
+// a secret this page sends and the dongle's half in the answer, and starts
+// every later message: whatever holds the port after this page, even if it
+// reads ACTIVATE's answer, can't use the session without it.
+let session = null;
 let issued = null;    // nonce + created the dongle pre-issued for the next request
 let last = null;      // last signed request (for replay)
 
@@ -207,8 +214,6 @@ $('bConnect').onclick = async () => {
   try {
     await dongle.connect();
     $('serialState').textContent = 'connected'; $('serialState').className = 'ok';
-    const [st, r] = await dongle.call(0x07);
-    if (st === 0 && r[0]) $('sid').textContent = '(a session from before is open on the dongle)';
   } catch (e) { $('serialState').textContent = e.message; $('serialState').className = 'no'; }
 };
 
@@ -233,38 +238,59 @@ $('bOpen').onclick = async () => {
     const start = await (await fetch('/api/session/start', { method: 'POST', body: JSON.stringify({ session_pub: pub, ttl }) })).json();
     if (!start.options) throw new Error(start.error || 'start failed (register first?)');
     const a = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(start.options.publicKey) });
-    // Activate on the dongle: it checks this is the client data it just signed.
+    // Activate on the dongle: it checks this is the client data it just
+    // signed, and that the challenge commits to this key, ttl and the
+    // server's time. The session's clock starts at that time. The page's
+    // secret goes only to the dongle; the handle is a hash of it and the
+    // dongle's half.
     const nonce = unhex(start.server_nonce), cdj = new Uint8Array(a.response.clientDataJSON);
-    const body = new Uint8Array(1 + nonce.length + 4 + cdj.length);
+    const secret = crypto.getRandomValues(new Uint8Array(16));
+    const body = new Uint8Array(1 + nonce.length + 4 + 8 + 16 + cdj.length);
     body[0] = nonce.length; body.set(nonce, 1);
-    new DataView(body.buffer).setUint32(1 + nonce.length, ttl, true);
-    body.set(cdj, 5 + nonce.length);
+    const dv = new DataView(body.buffer);
+    dv.setUint32(1 + nonce.length, ttl, true);
+    dv.setBigUint64(5 + nonce.length, BigInt(start.server_time), true);
+    body.set(secret, 13 + nonce.length);
+    body.set(cdj, 29 + nonce.length);
     [st, r] = await dongle.call(0x02, body);                     // ACTIVATE
     if (st) throw new Error('dongle refused to activate: ' + ERR[st]);
-    const origin = new TextDecoder().decode(r.slice(4));
+    const hin = new Uint8Array(HANDLE_TAG.length + 32);
+    hin.set(HANDLE_TAG); hin.set(secret, HANDLE_TAG.length); hin.set(r.slice(4, 4 + HANDLE_LEN), HANDLE_TAG.length + 16);
+    const handle = new Uint8Array(await crypto.subtle.digest('SHA-256', hin)).slice(0, HANDLE_LEN);
+    secret.fill(0);
+    const origin = new TextDecoder().decode(r.slice(4 + HANDLE_LEN));
     const fin = await (await fetch('/api/session/finish', { method: 'POST', body: JSON.stringify({ session_pub: pub, assertion: a.toJSON() }) })).json();
     if (!fin.ok) throw new Error(fin.error || 'server refused the sign-in');
-    session = { sid, origin, expires: Date.now() + ttl * 1000, signed: 0 };
+    session = { sid, origin, expires: Date.now() + ttl * 1000, signed: 0, handle };
     issued = null;
     showSession();
-    exchange({ title: 'Session opened', ok: true, note: `Dongle session ${sid} for ${origin}; server trusts its key for ${ttl} s.` });
+    // The clock check: the server takes the session's clock offset from this
+    // first request, signed with its token as the tag, and must have it
+    // within 5 s of the token.
+    const clock = await send(await signedFetch('POST', '/api/session/clock', new TextEncoder().encode('{}'), { tag: fin.clock_token }));
+    if (clock.status !== 200) throw new Error('server refused the clock check: ' + JSON.stringify(clock.json));
+    exchange({ title: 'Session opened', ok: true, note: `Dongle session ${sid} for ${origin}; server checked its clock and trusts its key for ${ttl} s.` });
   } catch (e) { exchange({ title: 'Open session', ok: false, note: e.message }); }
 };
 
 // Close on both sides: first a request signed with the session (so only its
 // holder can end it) that makes the server forget the key, then CLOSE on the
 // dongle, which wipes it. The dongle closes even if the server can't be told.
+// A session the dongle ended by itself can't sign the close; the server
+// forgets it once it has been idle for 10 minutes.
 async function closeSession() {
-  let server = 'not told (no open session)';
+  let server = 'not told (no open session)', ok = true;
   if (session) {
+    const handle = session.handle;
     try {
       const res = await send(await signedFetch('POST', '/api/session/close', new TextEncoder().encode('{}')));
       server = res.status === 200 ? 'forgot the key' : 'refused: ' + JSON.stringify(res.json);
     } catch (e) { server = 'not told: ' + e.message; }
+    const [st] = await dongle.call(0x06, handle);               // CLOSE
+    ok = st === 0 || st === NO_SESSION;   // NO_SESSION: it had ended already
   }
-  const [st] = await dongle.call(0x06);
   session = null; issued = null; showSession();
-  return { ok: st === 0, server };
+  return { ok, server };
 }
 
 $('bClose').onclick = async () => {
@@ -294,36 +320,48 @@ async function signedFetch(method, path, body, opts = {}) {
   // The dongle pre-issues the next nonce and time with every signature, so
   // a request is normally one round trip (SIGN). BEGIN only when there's
   // nothing issued yet, or what was issued is getting old. The dongle itself
-  // refuses issued values older than 30 s (STALE): then BEGIN once and retry.
-  // Only the first BEGIN of a session sets the dongle's clock from the time
-  // sent here (when no phone has set it); later ones ignore it.
+  // refuses issued values older than 5 s (STALE): then BEGIN once and retry.
+  // Every message starts with the session's handle; BEGIN carries nothing
+  // else (the dongle's clock counts from the server's time, not this page's).
+  // NO_SESSION means the session is gone (button, time limit, the port
+  // closed or reopened, the computer slept, or a message without the
+  // handle): sign in again.
+  const handle = opts.handle || (session && session.handle);
+  if (!handle) throw new Error('no session: sign in first');
+  const withHandle = bytes => { const m = new Uint8Array(HANDLE_LEN + bytes.length); m.set(handle); m.set(bytes, HANDLE_LEN); return m; };
+  const gone = st => {
+    issued = null;
+    if (st === NO_SESSION && !opts.handle) { session = null; showSession(); }
+    return st === NO_SESSION ? 'the session has ended on the dongle; sign in again' : ERR[st];
+  };
   const url = location.origin + path;
   const comp = { '@method': method, '@target-uri': url, 'content-digest': digest, 'content-type': 'application/json' };
   let st, r, params, base;
   t.begin = 0; t.sign = 0;
   for (let attempt = 0; ; attempt++) {
     t0 = performance.now();
-    if (!issued || Date.now() - issued.at > 20000) {
-      const host = new Uint8Array(8); new DataView(host.buffer).setBigUint64(0, BigInt(Math.floor(Date.now() / 1000)), true);
-      [st, r] = await dongle.call(0x03, host);                     // BEGIN
-      if (st) { issued = null; throw new Error('dongle refused to begin: ' + ERR[st]); }
+    if (!issued || Date.now() - issued.at > 4000) {
+      [st, r] = await dongle.call(0x03, withHandle(new Uint8Array()));  // BEGIN
+      if (st) throw new Error('dongle refused to begin: ' + gone(st));
       const dv = new DataView(r.buffer, r.byteOffset);
       issued = { nonce: dv.getUint32(0, true), created: Number(dv.getBigUint64(4, true)), keyid: hex(r.slice(12, 20)), at: Date.now() };
     }
     t.begin += performance.now() - t0;
     let nonce = issued.nonce; const created = issued.created, keyid = issued.keyid;
     if (opts.ownNonce) nonce += 5;
-    params = `(${COMPONENTS.map(c => `"${c}"`).join(' ')});created=${created};nonce="${nonce}";keyid="${keyid}";alg="ecdsa-p256-sha256"`;
+    params = `(${COMPONENTS.map(c => `"${c}"`).join(' ')});created=${created};nonce="${nonce}";keyid="${keyid}";alg="ecdsa-p256-sha256"`
+      + (opts.tag ? `;tag="${opts.tag}"` : '');
     base = COMPONENTS.map(c => `"${c}": ${comp[c]}`).join('\n') + `\n"@signature-params": ${params}`;
 
     t0 = performance.now();
-    [st, r] = await dongle.call(0x08, new TextEncoder().encode(base));  // SIGN (whole base, one message)
+    [st, r] = await dongle.call(0x08, withHandle(new TextEncoder().encode(base)));  // SIGN (whole base, one message)
     t.sign += performance.now() - t0;
+    // STALE spent the issued values: BEGIN once more and retry, only once.
     if (st === STALE && attempt === 0) { issued = null; continue; }
     break;
   }
   const keyid = issued.keyid;
-  if (st) { issued = null; throw new Error('dongle refused to sign: ' + ERR[st]); }
+  if (st) throw new Error('dongle refused to sign: ' + gone(st));
   const next = new DataView(r.buffer, r.byteOffset);
   issued = { nonce: next.getUint32(64, true), created: Number(next.getBigUint64(68, true)), keyid, at: Date.now() };
   r = r.slice(0, 64);
@@ -387,8 +425,11 @@ document.querySelectorAll('[data-atk]').forEach(b => b.onclick = async () => {
       return exchange({ title: 'Attack: page picks its own nonce', ok: false, note: 'The dongle signed it (unexpected).' });
     }
     if (a === 'afterclose') {
+      // Keep the old handle to show the dongle refuses it once closed.
+      const old = session && session.handle;
       await closeSession();
-      try { await signedFetch('POST', '/api/transfer', new TextEncoder().encode('{"amount":1}')); }
+      if (!old) throw new Error('open a session first');
+      try { await signedFetch('POST', '/api/transfer', new TextEncoder().encode('{"amount":1}'), { handle: old }); }
       catch (e) { return exchange({ title: 'Attack: sign after the session closed', ok: true, note: `Refused by the dongle — ${e.message}.` }); }
       return exchange({ title: 'Attack: sign after close', ok: false, note: 'Signed (unexpected).' });
     }

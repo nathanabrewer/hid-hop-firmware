@@ -109,11 +109,20 @@ void fido2_usb_set_session_listener(fido2_session_listener_t listener);
 bool fido2_usb_session_request(const uint8_t *req, size_t len);
 void fido2_usb_session_done(void);
 bool fido2_usb_session_active(void);
-/* The session's transport went away (the serial port's host dropped DTR; the
- * USB bus was reset, disconnected or suspended): the FIDO worker ends any
- * signing session before it serves another session message. Callable from
- * any context; call it before queueing anything received after the event. */
+/* The session's transport went away (the serial port's host dropped DTR or
+ * set a new line coding; the USB bus was reset, disconnected or suspended):
+ * the FIDO worker ends any signing session before it serves another session
+ * message. Callable from any context (it only sets atomics); call it before
+ * queueing anything received after the event. */
 void fido2_usb_session_end(void);
+/* False if the transport ended after the request now being answered was
+ * queued: its reply must be dropped, not sent to whoever holds the port now.
+ * Check it just before sending the reply. */
+bool fido2_usb_session_reply_current(void);
+/* How many transport ends there have been (fido2_usb_session_end calls),
+ * for code that holds data from before an end and must drop it after one.
+ * Wraps; compare for equality only. Callable from any context. */
+uint32_t fido2_usb_transport_ends(void);
 /* Wall-clock anchors: a phone writes its clock; the dongle pins it to
  * (boot, uptime_ms) so every log record of that power session can be dated.
  * An implausible time (before 2024) is ignored but the state is still returned. */

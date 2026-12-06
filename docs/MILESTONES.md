@@ -44,9 +44,11 @@ tag of the same name). Every item below was seen working on the real dongle.
   signs RFC 9421 requests with its own nonce and time. Verified with real
   button presses: edited, digest-recomputed, replayed and host-nonce requests
   were all rejected (`scripts/continuous_signing_demo.py --say`). *Qualified
-  2026-12-05 (security review R47): without a phone the time is the host's
-  word at the session's first request, and the session belongs to the serial
-  port, not to the page. See docs/continuous-signing-design.md, section 7.*
+  2026-12-05 (security review R47): in the version verified, without a phone
+  the time was the host's word at the session's first request, and the
+  session belonged to the serial port, not to the page. Protocol v2 (a clock
+  from the server's time, a handle only the opening page holds) is built and
+  not yet seen on a stick. See docs/continuous-signing-design.md, section 7.*
 - **Code review fixes** (b2afdee, 51fa2aa): replies and pushes go to the right
   phone, the Face ID handoff is locked, signing sessions can't revive, and the
   signature parameters are parsed structurally.

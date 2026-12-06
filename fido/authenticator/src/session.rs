@@ -8,24 +8,42 @@
 //! commits to that key, then hands the dongle the client data it just signed
 //! (ACTIVATE). The dongle checks that this client data is exactly what it
 //! signed, with user presence, moments ago, and that the challenge names this
-//! session key. Only then does it sign requests: for each one it issues its own
-//! nonce (a counter) and `created` time (BEGIN), and signs an RFC 9421
-//! signature base only if it is well formed (see `check_base`), its
-//! `@target-uri` is on the session's origin, and its `@signature-params`
-//! carry those exact values (DATA, FINISH, SIGN). The session key exists only
-//! in RAM.
+//! session key and the server's time. Only then does it sign requests: for
+//! each one it issues its own nonce (a counter) and `created` time (BEGIN),
+//! and signs an RFC 9421 signature base only if it is well formed (see
+//! `check_base`), its `@target-uri` is on the session's origin, and its
+//! `@signature-params` carry those exact values (DATA, FINISH, SIGN). The
+//! session key exists only in RAM.
 //!
-//! Wire format (request -> response), status byte first in every response:
+//! ACTIVATE gives the page and the stick a shared handle. The page sends a
+//! secret of its own in the request and the stick answers with a random half
+//! of its own; the handle is a hash of both (see `handle`). Every later
+//! message for the session starts with it. Whatever holds the port after the
+//! page (another program, another web page) sees at most the stick's half,
+//! even if it reads ACTIVATE's answer, so it can do nothing with the session
+//! but end it.
+//!
+//! Wire format v2 (request -> response), status byte first in every response:
 //! - 0x01 PREPARE                        -> sid[8] pub[64]
-//!   (sid is the first 8 bytes of SHA-256(pub), so a verifier can derive it)
-//! - 0x02 ACTIVATE nlen u8, server_nonce[nlen], ttl_s u32 LE, clientDataJSON
-//!   -> expires_in_s u32 LE, origin
-//! - 0x03 BEGIN host_unix_s u64 LE       -> nonce u32 LE, created u64 LE, sid[8]
-//! - 0x04 DATA bytes (appends to the signature base)
-//! - 0x05 FINISH  -> signature r||s [64], next nonce u32 LE, next created u64 LE
-//! - 0x06 CLOSE
-//! - 0x07 INFO -> active u8, expires_in_s u32 LE, signed u32 LE, origin
-//! - 0x08 SIGN base (the whole signature base)  -> as FINISH
+//!   (sid is the first 8 bytes of SHA-256(pub), so a verifier can derive it;
+//!   needs no handle, and ends any open session)
+//! - 0x02 ACTIVATE nlen u8, server_nonce[nlen], ttl_s u32 LE,
+//!   server_time_s u64 LE, page_secret[16], clientDataJSON
+//!   -> expires_in_s u32 LE, stick_half[16], origin
+//! - 0x03 BEGIN handle[16]               -> nonce u32 LE, created u64 LE, sid[8]
+//! - 0x04 DATA handle[16], bytes (appends to the signature base)
+//! - 0x05 FINISH handle[16]
+//!   -> signature r||s [64], next nonce u32 LE, next created u64 LE
+//! - 0x06 CLOSE handle[16]
+//! - 0x07 INFO handle[16] -> active u8, expires_in_s u32 LE, signed u32 LE, origin
+//! - 0x08 SIGN handle[16], base (the whole signature base)  -> as FINISH
+//!
+//! The challenge is SHA-256("hidhop-session-v2" || server_nonce || pub[64] ||
+//! ttl_s u32 BE || server_time_s u64 BE) (see `challenge`). Every `created` is
+//! server_time_s plus the stick's uptime since ACTIVATE. The handle is
+//! SHA-256("hidhop-session-v2-handle" || page_secret || stick_half)[0..16].
+//! A message for 0x03 to 0x08 without the session's handle gets 0x02 (no
+//! session); if a session is open it also ends it.
 
 use crate::crypto::sha256;
 use p256::ecdsa::Signature;
@@ -33,6 +51,7 @@ use p256::elliptic_curve::ops::Reduce;
 use p256::elliptic_curve::point::AffineCoordinates;
 use p256::elliptic_curve::{Field, PrimeField};
 use p256::{FieldBytes, ProjectivePoint, Scalar, SecretKey, U256};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
 
 /// Precomputed signature halves kept ready per session. ECDSA's expensive
@@ -79,7 +98,19 @@ pub const ERR_LOG: u8 = 0x09;
 pub const ERR_STALE: u8 = 0x0A;
 
 /// Domain separation for the challenge a session-opening sign-in must carry.
-pub const CHALLENGE_TAG: &[u8] = b"hidhop-session-v1";
+pub const CHALLENGE_TAG: &[u8] = b"hidhop-session-v2";
+/// Length of the session handle, of the page's secret in ACTIVATE and of
+/// the stick's half in its answer.
+pub const HANDLE_LEN: usize = 16;
+pub const PAGE_SECRET_LEN: usize = 16;
+/// Domain separation for the handle (see `handle`).
+pub const HANDLE_TAG: &[u8] = b"hidhop-session-v2-handle";
+/// Domain separation for the stick's half: a hash of a draw, never the draw
+/// itself (see `activate`).
+const STICK_HALF_TAG: &[u8] = b"hidhop-session-v2-stick";
+/// How many of the last signatures' r values are remembered, besides the
+/// pool, to catch a generator that repeats itself.
+pub const RECENT_R: usize = 16;
 /// The assertion must be at most this old when the session is activated.
 pub const ACTIVATE_WINDOW_MS: u32 = 60_000;
 /// Longest session the dongle allows, whatever the page asks for.
@@ -89,8 +120,11 @@ pub const MAX_ORIGIN: usize = 96;
 /// Issued values (nonce, `created`) are signed only this long after the
 /// stick issued them, by its own uptime. FINISH pre-issues the next pair, so
 /// without this a page could hold one for hours and get a signature whose
-/// `created` is that old.
-pub const ISSUED_MAX_AGE_MS: u32 = 30_000;
+/// `created` is that old. It is also how far a signature's `created` can lag
+/// the moment it was made, which bounds the error of a verifier's clock
+/// check (docs/continuous-signing-design.md, section 4): kept short, at the
+/// cost of a BEGIN round trip when a page has been quiet for longer.
+pub const ISSUED_MAX_AGE_MS: u32 = 5_000;
 /// Most components a signature base may cover.
 pub const MAX_COMPONENTS: usize = 16;
 /// The largest integer RFC 8941 allows (15 digits).
@@ -126,10 +160,90 @@ struct Issued {
     at_ms: u32,
 }
 
+/// Why a message for an open session was refused before it was read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refused {
+    /// No session is open: nothing happens.
+    NoSession,
+    /// A session is open and the message does not start with its handle:
+    /// whoever sent it is not the page that opened it. The owner ends it.
+    WrongHandle,
+}
+
+/// How many draws the draw check remembers (see `DrawCheck`).
+pub(crate) const DRAW_HISTORY: usize = 64;
+
+/// A check on the generator where the session reads it. The owner (the
+/// authenticator) passes every draw for a session key, the stick's half of
+/// the handle and each k through it, and keeps it for as long as the stick
+/// runs, across sessions. A draw whose bytes are all the same, or whose
+/// first 16 bytes match any of the last DRAW_HISTORY draws, fails it; by
+/// chance either happens with probability below 2^-57 per draw. A repeat
+/// across sessions matters as much as one inside a session: a generator
+/// cycling through a few values could make a second session's key or k out
+/// of an earlier session's. After one failure nothing more is drawn for a
+/// session until the stick restarts. It keeps an 8-byte hash of each draw's
+/// first 16 bytes, not the bytes, so no copy of a key or a k stays here.
+/// It is a tripwire for a broken generator or driver, not a statistical
+/// test of the generator: that is the CryptoCell's CTR_DRBG behind
+/// `sys_csrand_get`.
+pub(crate) struct DrawCheck {
+    prints: [[u8; 8]; DRAW_HISTORY],
+    next: usize,
+    filled: usize,
+    failed: bool,
+}
+
+impl DrawCheck {
+    pub(crate) const fn new() -> Self {
+        Self {
+            prints: [[0; 8]; DRAW_HISTORY],
+            next: 0,
+            filled: 0,
+            failed: false,
+        }
+    }
+
+    /// Fill `out` (at least 16 bytes) from `random`; false if the generator
+    /// fails, or this check does (then `out` is cleared).
+    pub(crate) fn draw(
+        &mut self,
+        random: &mut dyn FnMut(&mut [u8]) -> bool,
+        out: &mut [u8],
+    ) -> bool {
+        if self.failed || out.len() < 16 || !random(out) {
+            return false;
+        }
+        // Without early exits, so the time taken says nothing about the bytes.
+        let stuck = out.iter().fold(0u8, |acc, b| acc | (b ^ out[0])) == 0;
+        let mut print = [0u8; 8];
+        print.copy_from_slice(&sha256(&out[..16])[..8]);
+        let seen = self.prints[..self.filled]
+            .iter()
+            .fold(false, |acc, p| acc | crate::crypto::same(p, &print));
+        self.prints[self.next] = print;
+        self.next = (self.next + 1) % DRAW_HISTORY;
+        self.filled = (self.filled + 1).min(DRAW_HISTORY);
+        if stuck || seen {
+            self.failed = true;
+            out.zeroize();
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn failed(&self) -> bool {
+        self.failed
+    }
+}
+
 pub(crate) struct Session {
     key: [u8; 32],
     public: [u8; 64],
     sid: [u8; 8],
+    /// Fixed at ACTIVATE from the page's secret and the stick's half (see
+    /// `handle`), and required at the start of every later message.
+    handle: [u8; HANDLE_LEN],
     prepared: bool,
     active: bool,
     expires_ms: u32,
@@ -137,10 +251,11 @@ pub(crate) struct Session {
     origin_len: usize,
     counter: u32,
     signed: u32,
-    /// The session's clock: Unix seconds `clock_unix_s` at uptime
-    /// `clock_at_ms`, fixed once per session (0: not yet). Every `created`
-    /// is this plus the stick's own uptime since, so after the first BEGIN
-    /// the host has no say in it.
+    /// The session's clock: the server's Unix time `clock_unix_s`, which the
+    /// sign-in's challenge commits to, at uptime `clock_at_ms` (ACTIVATE).
+    /// Every `created` is this plus the stick's own uptime since, so the host
+    /// cannot choose it; by waiting to ask for the signature it can only make
+    /// it up to ISSUED_MAX_AGE_MS older than the signature.
     clock_unix_s: u64,
     clock_at_ms: u32,
     pending: Option<Issued>,
@@ -148,8 +263,13 @@ pub(crate) struct Session {
     base_len: usize,
     overflow: bool,
     pool: [Option<Presig>; PRESIG_POOL],
-    /// r of the last signature made (public: it is in the signature).
-    last_r: Option<Scalar>,
+    /// The r values of the last RECENT_R signatures made, the oldest
+    /// overwritten first (public: each is in its signature).
+    recent_r: [Option<Scalar>; RECENT_R],
+    recent_next: usize,
+    /// The generator gave an r seen before, or the x of the session's own
+    /// key: the owner ends the session.
+    repeated: bool,
 }
 
 impl Session {
@@ -158,6 +278,7 @@ impl Session {
             key: [0; 32],
             public: [0; 64],
             sid: [0; 8],
+            handle: [0; HANDLE_LEN],
             prepared: false,
             active: false,
             expires_ms: 0,
@@ -172,15 +293,38 @@ impl Session {
             base_len: 0,
             overflow: false,
             pool: [NO_PRESIG; PRESIG_POOL],
-            last_r: None,
+            recent_r: [None; RECENT_R],
+            recent_next: 0,
+            repeated: false,
         }
     }
 
+    /// Every way a session ends comes here: the key, the handle, the base
+    /// and the pool are overwritten before the session is reset.
     pub(crate) fn close(&mut self) {
         self.key.zeroize();
+        self.handle.zeroize();
         self.base.zeroize();
         self.wipe_pool();
         *self = Self::new();
+    }
+
+    /// The body of a message for the open session (BEGIN to SIGN), after its
+    /// handle. The handle is compared in constant time.
+    pub(crate) fn after_handle<'a>(&self, body: &'a [u8]) -> Result<&'a [u8], Refused> {
+        if !self.active {
+            return Err(Refused::NoSession);
+        }
+        match body.split_at_checked(HANDLE_LEN) {
+            Some((handle, rest)) if crate::crypto::same(handle, &self.handle) => Ok(rest),
+            _ => Err(Refused::WrongHandle),
+        }
+    }
+
+    /// True once the generator has repeated an r, or given the session
+    /// key's own x as an r, in this session.
+    pub(crate) fn generator_repeated(&self) -> bool {
+        self.repeated
     }
 
     /// Empties the pool. Setting a slot to None drops its entry, and
@@ -191,11 +335,39 @@ impl Session {
         }
     }
 
-    /// True if `r` equals an r still in the pool or the last one used. Two
-    /// equal r values mean the same k twice, which with two signatures gives
-    /// away the session key: only a failing random generator can cause it.
+    /// True if `r` equals an r still in the pool or one of the last RECENT_R
+    /// used, or the x of the session's own public key. Two equal r values
+    /// mean the same k twice, which with two signatures gives away the
+    /// session key; an r equal to the public key's x means k was the session
+    /// key itself, which gives it away with one. Only a failing generator
+    /// can cause either. Remembering the last RECENT_R also catches a
+    /// generator cycling with a period of up to about RECENT_R draws among
+    /// the k values, and the public key's x catches a cycle that began
+    /// before the key was drawn and brings the key round as a k. The draw
+    /// check (`DrawCheck`), run by the owner on every draw, catches repeats
+    /// within the last DRAW_HISTORY draws, across sessions, before any is
+    /// used.
     fn r_seen(&self, r: &Scalar) -> bool {
-        self.last_r.as_ref() == Some(r) || self.pool.iter().flatten().any(|p| p.r == *r)
+        let mut x = [0u8; 32];
+        x.copy_from_slice(&self.public[..32]);
+        let own_x = <Scalar as Reduce<U256>>::reduce_bytes(&FieldBytes::from(x));
+        self.recent_r.iter().flatten().any(|seen| seen == r)
+            || self.pool.iter().flatten().any(|p| p.r == *r)
+            || *r == own_x
+    }
+
+    fn remember_r(&mut self, r: Scalar) {
+        self.recent_r[self.recent_next] = Some(r);
+        self.recent_next = (self.recent_next + 1) % RECENT_R;
+    }
+
+    /// The generator repeated itself: nothing it gave is trusted. The pool
+    /// is emptied now; the owner sees `generator_repeated` and ends the
+    /// session (wiping the key and handle), so nothing more is signed with a
+    /// key from that generator.
+    fn distrust_generator(&mut self) {
+        self.wipe_pool();
+        self.repeated = true;
     }
 
     /// Ready signature halves in the pool (for INFO and tests).
@@ -219,8 +391,7 @@ impl Session {
         };
         match presign(random) {
             Some(p) if self.r_seen(&p.r) => {
-                // The generator repeated itself: nothing it gave is trusted.
-                self.wipe_pool();
+                self.distrust_generator();
                 false
             }
             Some(p) => {
@@ -263,7 +434,9 @@ impl Session {
         &self.origin[..self.origin_len]
     }
 
-    /// New session key; replaces any session (one at a time).
+    /// New session key; replaces any session (one at a time). The owner ends
+    /// an open session first, which wipes its key and handle: nothing of the
+    /// old session is reused or shown.
     pub(crate) fn prepare(
         &mut self,
         random: &mut dyn FnMut(&mut [u8]) -> bool,
@@ -294,30 +467,16 @@ impl Session {
         status(out, ERR_RANDOM)
     }
 
-    /// Expected challenge for this session key: SHA-256(tag || nonce || pub || ttl BE).
-    fn challenge(&self, server_nonce: &[u8], ttl: u32) -> [u8; 32] {
-        let mut buf = [0u8; 17 + 64 + 64 + 4];
-        let mut n = 0;
-        for part in [
-            CHALLENGE_TAG,
-            server_nonce,
-            &self.public[..],
-            &ttl.to_be_bytes()[..],
-        ] {
-            buf[n..n + part.len()].copy_from_slice(part);
-            n += part.len();
-        }
-        sha256(&buf[..n])
-    }
-
-    /// `dongle_unix_s` is the stick's own clock (set by a phone this power-up),
-    /// 0 if unknown; if known, it fixes the session's clock now.
+    /// ACTIVATE. The server's time comes from the page, but the challenge
+    /// commits to it and the server checks the challenge against the time it
+    /// stored, so a host that passes another time has a session no server
+    /// trusts. It fixes the session's clock here, once.
     pub(crate) fn activate(
         &mut self,
         body: &[u8],
         last: &mut LastUp,
         now: u32,
-        dongle_unix_s: u64,
+        random: &mut dyn FnMut(&mut [u8]) -> bool,
         out: &mut [u8],
     ) -> usize {
         if !self.prepared || self.active {
@@ -327,12 +486,30 @@ impl Session {
             return status(out, ERR_INVALID);
         };
         let nlen = nlen as usize;
-        if !(16..=64).contains(&nlen) || rest.len() < nlen + 4 {
+        if !(16..=64).contains(&nlen) || rest.len() < nlen + 12 + PAGE_SECRET_LEN {
             return status(out, ERR_INVALID);
         }
         let (server_nonce, rest) = rest.split_at(nlen);
-        let ttl = u32::from_le_bytes([rest[0], rest[1], rest[2], rest[3]]);
-        let client_data = &rest[4..];
+        let (ttl, rest) = rest.split_at(4);
+        let (server_time, rest) = rest.split_at(8);
+        let (page_secret, client_data) = rest.split_at(PAGE_SECRET_LEN);
+        // A secret of one repeated byte is a page that forgot to fill it
+        // (zeros); refused before anything is spent.
+        if page_secret
+            .iter()
+            .fold(0u8, |acc, b| acc | (b ^ page_secret[0]))
+            == 0
+        {
+            return status(out, ERR_INVALID);
+        }
+        let ttl = u32::from_le_bytes([ttl[0], ttl[1], ttl[2], ttl[3]]);
+        let mut t = [0u8; 8];
+        t.copy_from_slice(server_time);
+        let server_time = u64::from_le_bytes(t);
+        // A time that no RFC 8941 integer can carry could never be signed.
+        if !(1..=SF_INT_MAX).contains(&server_time) {
+            return status(out, ERR_CLOCK);
+        }
 
         // The client data must be what this dongle signed, with presence, just now.
         let fresh = last.valid && now.wrapping_sub(last.at_ms) <= ACTIVATE_WINDOW_MS;
@@ -342,10 +519,11 @@ impl Session {
         let Some(cd) = ClientData::parse(client_data) else {
             return status(out, ERR_INVALID);
         };
-        let mut challenge = [0u8; 32];
+        let mut decoded = [0u8; 32];
+        let expected = challenge(server_nonce, &self.public, ttl, server_time);
         if cd.kind != b"webauthn.get"
-            || base64url_decode(cd.challenge, &mut challenge) != Some(32)
-            || !crate::crypto::same(&challenge, &self.challenge(server_nonce, ttl))
+            || base64url_decode(cd.challenge, &mut decoded) != Some(32)
+            || !crate::crypto::same(&decoded, &expected)
             || cd.origin.is_empty()
             || cd.origin.len() > MAX_ORIGIN
             // Not from inside a cross-origin iframe.
@@ -357,58 +535,52 @@ impl Session {
         {
             return status(out, ERR_NOT_AUTHORIZED);
         }
-        // One session per sign-in.
+        // One session per sign-in: the assertion is spent whatever follows.
         *last = LastUp::none();
+        // The stick's half comes from the same generator as the session key.
+        // If it fails, no session opens, and the prepared key goes too. The
+        // half is a hash of the draw, not the draw: nothing the stick sends is
+        // raw generator output, so a generator that came round to the same
+        // output for a k would not have shown that k to the host.
+        let mut draw = [0u8; 32];
+        if !random(&mut draw) {
+            self.close();
+            return status(out, ERR_RANDOM);
+        }
+        let mut stick_half = [0u8; HANDLE_LEN];
+        stick_half.copy_from_slice(
+            &Sha256::new()
+                .chain_update(STICK_HALF_TAG)
+                .chain_update(draw)
+                .finalize()[..HANDLE_LEN],
+        );
+        draw.zeroize();
+        self.handle = handle(page_secret, &stick_half);
         let ttl = ttl.clamp(1, MAX_TTL_S);
         self.active = true;
         self.expires_ms = now.wrapping_add(ttl.saturating_mul(1000));
         self.origin[..cd.origin.len()].copy_from_slice(cd.origin);
         self.origin_len = cd.origin.len();
-        if (1..=SF_INT_MAX).contains(&dongle_unix_s) {
-            self.clock_unix_s = dongle_unix_s;
-            self.clock_at_ms = now;
-        }
+        self.clock_unix_s = server_time;
+        self.clock_at_ms = now;
         out[0] = OK;
         out[1..5].copy_from_slice(&ttl.to_le_bytes());
-        out[5..5 + self.origin_len].copy_from_slice(self.origin());
-        5 + self.origin_len
+        out[5..5 + HANDLE_LEN].copy_from_slice(&stick_half);
+        let at = 5 + HANDLE_LEN;
+        out[at..at + self.origin_len].copy_from_slice(self.origin());
+        at + self.origin_len
     }
 
-    /// `dongle_unix_s` is the dongle's own clock (phone-anchored), 0 if unknown.
-    ///
-    /// The session's clock is fixed once, at the first moment it is needed:
-    /// at ACTIVATE if a phone had set the stick's clock by then, else here at
-    /// the first BEGIN, from the phone's clock if it is known by now and
-    /// otherwise from the host's time in this message. After that the host's
-    /// time is ignored and `created` advances with the stick's own uptime,
-    /// so a host can no longer date each signature as it likes.
-    pub(crate) fn begin(
-        &mut self,
-        body: &[u8],
-        now: u32,
-        dongle_unix_s: u64,
-        out: &mut [u8],
-    ) -> usize {
+    /// BEGIN: `body` is what follows the handle, and must be empty (a page
+    /// still sending a host time here is refused, not misread). `created` is
+    /// the server's time fixed at ACTIVATE plus the stick's own uptime since;
+    /// nothing the host sends moves it.
+    pub(crate) fn begin(&mut self, body: &[u8], now: u32, out: &mut [u8]) -> usize {
         if let Some(code) = self.check_live(now) {
             return status(out, code);
         }
-        if self.clock_unix_s == 0 {
-            let unix_s = if dongle_unix_s != 0 {
-                dongle_unix_s
-            } else {
-                if body.len() != 8 {
-                    return status(out, ERR_INVALID);
-                }
-                let mut b = [0u8; 8];
-                b.copy_from_slice(body);
-                u64::from_le_bytes(b)
-            };
-            // A time that no RFC 8941 integer can carry could never be signed.
-            if !(1..=SF_INT_MAX).contains(&unix_s) {
-                return status(out, ERR_CLOCK);
-            }
-            self.clock_unix_s = unix_s;
-            self.clock_at_ms = now;
+        if !body.is_empty() {
+            return status(out, ERR_INVALID);
         }
         let issued = self.issue(now);
         self.base_len = 0;
@@ -421,7 +593,7 @@ impl Session {
     }
 
     /// The next nonce and the session clock's time now, held for signing.
-    /// Only called once the clock is fixed.
+    /// Only called for an active session, whose clock ACTIVATE fixed.
     fn issue(&mut self, now: u32) -> Issued {
         let elapsed_s = (now.wrapping_sub(self.clock_at_ms) / 1000) as u64;
         self.counter = self.counter.wrapping_add(1).max(1);
@@ -528,7 +700,8 @@ impl Session {
 
     /// ECDSA P-256 over a SHA-256 digest with a precomputed (k^-1, r):
     /// s = k^-1 (z + r d). Low-S normalised. None (ERR_RANDOM) if the
-    /// generator fails or repeats an r.
+    /// generator fails or repeats an r; a repeat also marks the session for
+    /// ending (`generator_repeated`).
     fn sign_digest(
         &mut self,
         z: &[u8; 32],
@@ -539,9 +712,10 @@ impl Session {
         for _ in 0..4 {
             let p = self.take_presig(random)?;
             if self.r_seen(&p.r) {
-                // The same r as one still pooled or the last one used means
-                // the same k: refuse, and drop everything the generator gave.
-                self.wipe_pool();
+                // The same r as one still pooled or recently used means the
+                // same k: refuse, and trust nothing the generator gave.
+                drop(p);
+                self.distrust_generator();
                 return None;
             }
             let s = p.k_inv * (z + p.r * *d);
@@ -551,7 +725,7 @@ impl Session {
                 continue; // negligible; try another k
             }
             let sig = Signature::from_scalars(r.to_bytes(), s.to_bytes()).ok()?;
-            self.last_r = Some(r);
+            self.remember_r(r);
             return Some(sig.normalize_s().unwrap_or(sig));
         }
         None
@@ -582,6 +756,42 @@ impl Session {
         }
         None
     }
+}
+
+/// The challenge a session-opening sign-in must carry:
+/// SHA-256(CHALLENGE_TAG || server_nonce || session public key (x || y) ||
+/// ttl_s as u32 big-endian || server_time_s as u64 big-endian). The frames
+/// carry both integers little-endian; the challenge has them big-endian.
+pub fn challenge(
+    server_nonce: &[u8],
+    public: &[u8; 64],
+    ttl_s: u32,
+    server_time_s: u64,
+) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(CHALLENGE_TAG)
+        .chain_update(server_nonce)
+        .chain_update(public)
+        .chain_update(ttl_s.to_be_bytes())
+        .chain_update(server_time_s.to_be_bytes())
+        .finalize()
+        .into()
+}
+
+/// The session handle: SHA-256(HANDLE_TAG || page_secret || stick_half),
+/// first 16 bytes. The page's secret goes only from the page to the stick,
+/// so a later holder of the port that reads ACTIVATE's answer has the
+/// stick's half and still not the handle.
+pub fn handle(page_secret: &[u8], stick_half: &[u8; HANDLE_LEN]) -> [u8; HANDLE_LEN] {
+    let mut h = [0u8; HANDLE_LEN];
+    h.copy_from_slice(
+        &Sha256::new()
+            .chain_update(HANDLE_TAG)
+            .chain_update(page_secret)
+            .chain_update(stick_half)
+            .finalize()[..HANDLE_LEN],
+    );
+    h
 }
 
 /// One precomputed signature half from a fresh random k: (k^-1, r) with
@@ -645,7 +855,8 @@ fn remaining(deadline: u32, now: u32) -> u32 {
 ///   declared that is not signed. It must include "@method" and
 ///   "@target-uri" (so it is never empty).
 /// - The "@target-uri" is an absolute http(s) URI on the session's origin
-///   (scheme, host and port, default ports filled in). A base that fails
+///   (scheme, host and port, default ports filled in), with no `#` anywhere
+///   in it. A base that fails
 ///   only this is refused with ERR_NOT_AUTHORIZED: the session signs only
 ///   requests to the site that opened it.
 /// - The parameters: exactly one each of `created` (the issued time),
@@ -870,7 +1081,8 @@ struct Origin<'a> {
 
 /// Splits `http(s)://host[:port]...` into its origin (443 or 80 when no port
 /// is given) and what follows the authority (empty, or starting with `/`,
-/// `?` or `#`). The host must be lowercase a-z 0-9 - . as a session's origin
+/// `?` or `#`; `same_origin` refuses a `#` anywhere in a request's URI). The
+/// host must be lowercase a-z 0-9 - . as a session's origin
 /// always is; anything else (user info, an IPv6 literal, upper case, a port
 /// with a leading zero or above 65535) is refused rather than normalised.
 fn split_origin(s: &[u8]) -> Option<(Origin<'_>, &[u8])> {
@@ -912,8 +1124,13 @@ fn split_origin(s: &[u8]) -> Option<(Origin<'_>, &[u8])> {
 }
 
 /// True if the absolute URI `uri` is on `origin`: the same scheme, host and
-/// port. The URI may go on with a path or a query, not a fragment.
+/// port. The URI may go on with a path or a query. A `#` anywhere in it is
+/// refused: a request's target never carries a fragment, so one is either a
+/// mistake or text meant to read differently to different parsers.
 fn same_origin(uri: &[u8], origin: &[u8]) -> bool {
+    if uri.contains(&b'#') {
+        return false;
+    }
     match (split_origin(uri), split_origin(origin)) {
         (Some((a, rest)), Some((b, tail))) => {
             tail.is_empty() && a == b && matches!(rest.first(), None | Some(b'/' | b'?'))
@@ -1006,9 +1223,12 @@ fn dec(mut v: u64) -> Dec {
     d
 }
 
-/// The three fields of WebAuthn client data we need, from a flat JSON object.
-/// Values containing escapes are rejected rather than decoded (browsers never
-/// escape these three), and duplicate keys are refused.
+/// The three fields of WebAuthn client data we need, from one JSON object.
+/// The whole text must be RFC 8259 JSON (UTF-8, and every member it skips
+/// well formed, see `skip_value`), so the stick never accepts a text that a
+/// server's strict JSON parser would read differently or refuse. Keys and
+/// the three values containing escapes are refused rather than decoded
+/// (browsers never escape them), and duplicate keys we read are refused.
 struct ClientData<'a> {
     kind: &'a [u8],
     challenge: &'a [u8],
@@ -1021,6 +1241,7 @@ struct ClientData<'a> {
 
 impl<'a> ClientData<'a> {
     fn parse(json: &'a [u8]) -> Option<Self> {
+        core::str::from_utf8(json).ok()?;
         let s = json.strip_prefix(b"{")?;
         let (mut kind, mut challenge, mut origin) = (None, None, None);
         let (mut cross_origin, mut top_origin) = (None, false);
@@ -1100,7 +1321,8 @@ fn skip_ws(s: &[u8], i: &mut usize) {
     }
 }
 
-/// A JSON string without escapes.
+/// A JSON string without escapes or control characters (a key, or one of
+/// the three values read). Anything else is refused, not decoded.
 fn string<'a>(s: &'a [u8], i: &mut usize) -> Option<&'a [u8]> {
     if s.get(*i) != Some(&b'"') {
         return None;
@@ -1108,66 +1330,189 @@ fn string<'a>(s: &'a [u8], i: &mut usize) -> Option<&'a [u8]> {
     let start = *i + 1;
     let end = start + s.get(start..)?.iter().position(|b| *b == b'"')?;
     let v = &s[start..end];
-    if v.contains(&b'\\') {
+    if v.iter().any(|b| *b == b'\\' || *b < 0x20) {
         return None;
     }
     *i = end + 1;
     Some(v)
 }
 
-/// Skip a value we don't need: strings (escapes allowed), true/false/null,
-/// numbers, and nested objects/arrays (as balanced brackets).
+/// Deepest nesting of arrays and objects inside a skipped value.
+const MAX_JSON_DEPTH: usize = 8;
+
+/// Skip a value we don't need, checking it is RFC 8259 JSON: a string (see
+/// `skip_string`), a number (`skip_number`), `true`, `false` or `null`, or
+/// an array or object of those, well formed (no trailing comma, brackets
+/// matched) and at most MAX_JSON_DEPTH deep. Iterative, with a fixed stack.
 fn skip_value(s: &[u8], i: &mut usize) -> Option<()> {
-    match s.get(*i)? {
-        b'"' => {
-            *i += 1;
-            while let Some(&c) = s.get(*i) {
-                *i += 1;
-                match c {
-                    b'\\' => *i += 1,
-                    b'"' => return Some(()),
-                    _ => {}
+    // The open arrays and objects, innermost last (true: an object).
+    let mut open = [false; MAX_JSON_DEPTH];
+    let mut depth = 0;
+    loop {
+        // A value starts here.
+        skip_ws(s, i);
+        match *s.get(*i)? {
+            c @ (b'{' | b'[') => {
+                if depth == MAX_JSON_DEPTH {
+                    return None;
                 }
-            }
-            None
-        }
-        b'{' | b'[' => {
-            let mut depth = 0i32;
-            let mut in_str = false;
-            while let Some(&c) = s.get(*i) {
+                let object = c == b'{';
                 *i += 1;
-                if in_str {
-                    match c {
-                        b'\\' => *i += 1,
-                        b'"' => in_str = false,
-                        _ => {}
+                skip_ws(s, i);
+                if s.get(*i) == Some(&if object { b'}' } else { b']' }) {
+                    *i += 1; // empty: a complete value
+                } else {
+                    open[depth] = object;
+                    depth += 1;
+                    if object {
+                        member_name(s, i)?;
                     }
                     continue;
                 }
-                match c {
-                    b'"' => in_str = true,
-                    b'{' | b'[' => depth += 1,
-                    b'}' | b']' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            return Some(());
-                        }
-                    }
-                    _ => {}
-                }
             }
-            None
+            b'"' => skip_string(s, i)?,
+            b't' => skip_literal(s, i, b"true")?,
+            b'f' => skip_literal(s, i, b"false")?,
+            b'n' => skip_literal(s, i, b"null")?,
+            b'-' | b'0'..=b'9' => skip_number(s, i)?,
+            _ => return None,
         }
-        _ => {
-            while let Some(&c) = s.get(*i) {
-                if matches!(c, b',' | b'}' | b' ' | b'\n' | b'\r' | b'\t') {
-                    return Some(());
-                }
-                *i += 1;
+        // A value ended: close what it ends, or go on to the next element.
+        loop {
+            if depth == 0 {
+                return Some(());
             }
-            None
+            skip_ws(s, i);
+            let object = open[depth - 1];
+            match *s.get(*i)? {
+                b',' => {
+                    *i += 1;
+                    if object {
+                        skip_ws(s, i);
+                        member_name(s, i)?;
+                    }
+                    break;
+                }
+                b'}' if object => {
+                    *i += 1;
+                    depth -= 1;
+                }
+                b']' if !object => {
+                    *i += 1;
+                    depth -= 1;
+                }
+                _ => return None,
+            }
         }
     }
+}
+
+/// `"name"` and `:` inside a skipped object.
+fn member_name(s: &[u8], i: &mut usize) -> Option<()> {
+    skip_string(s, i)?;
+    skip_ws(s, i);
+    if s.get(*i) != Some(&b':') {
+        return None;
+    }
+    *i += 1;
+    Some(())
+}
+
+/// An RFC 8259 string: no unescaped control character (below 0x20), and
+/// only the escapes `\" \\ \/ \b \f \n \r \t` and `\u` with four hex digits.
+/// A `\u` escape for a surrogate must be a pair, high then low, as a strict
+/// parser requires; a lone one is refused.
+fn skip_string(s: &[u8], i: &mut usize) -> Option<()> {
+    if s.get(*i) != Some(&b'"') {
+        return None;
+    }
+    let mut j = *i + 1;
+    loop {
+        match *s.get(j)? {
+            b'"' => {
+                *i = j + 1;
+                return Some(());
+            }
+            b'\\' => match *s.get(j + 1)? {
+                b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => j += 2,
+                b'u' => match hex4(s, j + 2)? {
+                    0xD800..=0xDBFF => {
+                        if s.get(j + 6..j + 8)? != b"\\u" {
+                            return None;
+                        }
+                        if !(0xDC00..=0xDFFF).contains(&hex4(s, j + 8)?) {
+                            return None;
+                        }
+                        j += 12;
+                    }
+                    0xDC00..=0xDFFF => return None,
+                    _ => j += 6,
+                },
+                _ => return None,
+            },
+            0x00..=0x1f => return None,
+            _ => j += 1,
+        }
+    }
+}
+
+/// The value of the four hex digits at `s[at..at + 4]`.
+fn hex4(s: &[u8], at: usize) -> Option<u16> {
+    let digits = s.get(at..at + 4)?;
+    if !digits.iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    u16::from_str_radix(core::str::from_utf8(digits).ok()?, 16).ok()
+}
+
+/// An RFC 8259 number: `-`? then `0` or a digit 1-9 and more digits, an
+/// optional fraction (`.` and at least one digit) and an optional exponent
+/// (`e` or `E`, an optional sign, at least one digit). A leading zero is
+/// left for the caller to refuse (`01` stops after `0`).
+fn skip_number(s: &[u8], i: &mut usize) -> Option<()> {
+    let digits = |j: &mut usize| {
+        let start = *j;
+        while s.get(*j).is_some_and(u8::is_ascii_digit) {
+            *j += 1;
+        }
+        *j > start
+    };
+    let mut j = *i;
+    if s.get(j) == Some(&b'-') {
+        j += 1;
+    }
+    match *s.get(j)? {
+        b'0' => j += 1,
+        b'1'..=b'9' => {
+            digits(&mut j);
+        }
+        _ => return None,
+    }
+    if s.get(j) == Some(&b'.') {
+        j += 1;
+        if !digits(&mut j) {
+            return None;
+        }
+    }
+    if matches!(s.get(j), Some(b'e' | b'E')) {
+        j += 1;
+        if matches!(s.get(j), Some(b'+' | b'-')) {
+            j += 1;
+        }
+        if !digits(&mut j) {
+            return None;
+        }
+    }
+    *i = j;
+    Some(())
+}
+
+fn skip_literal(s: &[u8], i: &mut usize, literal: &[u8]) -> Option<()> {
+    if s.get(*i..*i + literal.len())? != literal {
+        return None;
+    }
+    *i += literal.len();
+    Some(())
 }
 
 /// Unpadded base64url (as WebAuthn uses); returns the decoded length.

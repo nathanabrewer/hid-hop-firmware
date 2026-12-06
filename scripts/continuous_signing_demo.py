@@ -35,12 +35,23 @@ from fido2.webauthn import PublicKeyCredentialRpEntity, PublicKeyCredentialUserE
 
 RP_ID = "app.hidhop.test"
 ORIGIN = "https://app.hidhop.test"
-TAG = b"hidhop-session-v1"
+TAG = b"hidhop-session-v2"
+HANDLE_TAG = b"hidhop-session-v2-handle"
+HANDLE_LEN = 16
 OK = 0
 ERRORS = {1: "invalid", 2: "no session", 3: "not authorized", 4: "expired",
           5: "params mismatch", 6: "too long", 7: "clock", 8: "random", 9: "log",
           10: "issued values too old"}
 MAX_TTL_S = 8 * 3600
+MAX_AGE_S = 300            # a signature is accepted at most this long after its created
+MAX_AHEAD_S = 5            # created may be ahead of the server's clock by this much at most
+PENDING_S = 120            # a started session must be signed in within this time
+IDLE_S = 600               # a session with no accepted request for this long is forgotten
+CLOCK_CHECK_S = 5          # a session's first request, the clock check, must come within this
+DRIFT_PPM = 600            # allowance for the stick's clock rate (see Server.handle)
+# Intervals are measured on time.monotonic(), which a change to the
+# computer's clock does not move; the wall clock gives only server_time for
+# the challenge. The `now` arguments of Server are monotonic seconds.
 
 
 def b64(b):
@@ -74,9 +85,9 @@ class Dongle:
             if i < len(chunks) - 1:
                 line["more"] = 1
             self.write(line)
-        deadline = time.time() + 5
+        deadline = time.monotonic() + 5
         buf = b""
-        while time.time() < deadline:
+        while time.monotonic() < deadline:
             buf += self.s.read(512)
             while b"\n" in buf:
                 raw, buf = buf.split(b"\n", 1)
@@ -93,6 +104,14 @@ class Dongle:
 
 
 # ---------------------------------------------------------------- the server
+def session_challenge(server_nonce, session_pub, ttl, server_time):
+    """The challenge the sign-in must carry (protocol v2): SHA-256 of the tag,
+    the nonce, the session key (x || y), ttl as 4 bytes and the server's time
+    as 8 bytes, both big-endian (the frames carry them little-endian)."""
+    return hashlib.sha256(TAG + server_nonce + session_pub + ttl.to_bytes(4, "big")
+                          + server_time.to_bytes(8, "big")).digest()
+
+
 class Server:
     """FIDO2 relying party + RFC 9421 verifier for dongle-bound sessions."""
 
@@ -101,32 +120,58 @@ class Server:
         self.creds = []
         self.sessions = {}
 
-    def session_challenge(self, server_nonce, session_pub, ttl):
-        return hashlib.sha256(TAG + server_nonce + session_pub + ttl.to_bytes(4, "big")).digest()
-
-    def start(self, session_pub, ttl):
-        nonce = os.urandom(32)
-        challenge = self.session_challenge(nonce, session_pub, ttl)
+    def start(self, session_pub, ttl, now=None, wall=None):
+        """Returns (server_nonce, server_time, options, pending)."""
+        now = time.monotonic() if now is None else now
+        wall = time.time() if wall is None else wall
+        nonce, server_time = os.urandom(32), int(wall)
+        challenge = session_challenge(nonce, session_pub, ttl, server_time)
         opts, state = self.rp.authenticate_begin(self.creds, user_verification="discouraged",
                                                  challenge=challenge)
-        return nonce, opts, (state, session_pub, ttl)
+        return nonce, server_time, opts, (state, session_pub, ttl, server_time, now)
 
-    def finish(self, pending, response):
-        """Returns the session id, derived from the key (as the stick does)."""
-        state, session_pub, ttl = pending
+    def finish(self, pending, response, now=None):
+        """Returns the session id, derived from the key (as the stick does),
+        and the token the session's first request (its clock check) must
+        carry as its tag."""
+        self.forget_idle(now)
+        state, session_pub, ttl, server_time, started = pending
+        now = time.monotonic() if now is None else now
+        if now - started > PENDING_S:
+            raise ValueError(f"the sign-in took more than {PENDING_S} s; start again")
         # Verifies the assertion and that its challenge is the one bound to
-        # this session key: the sign-in vouches for the key.
+        # this session key and time: the sign-in vouches for both.
         self.rp.authenticate_complete(state, self.creds, response)
         key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b"\x04" + session_pub)
         sid = hashlib.sha256(session_pub).digest()[:8].hex()
         if sid in self.sessions:
             raise ValueError("a session with this key is already open")
-        self.sessions[sid] = {"key": key, "expires": time.time() + min(max(ttl, 1), MAX_TTL_S),
-                              "last_nonce": 0}
-        return sid
+        # created is server_time plus the stick's uptime since ACTIVATE; how
+        # far that lags this clock depends on when ACTIVATE was sent, which
+        # the server cannot see. The clock check measures it: the first
+        # request carries this token as its tag and comes within
+        # CLOCK_CHECK_S, so its created was issued at most about 5 s from
+        # the token (the stick signs values issued at most 5 s before).
+        token = base64.urlsafe_b64encode(os.urandom(16)).rstrip(b"=").decode()
+        self.sessions[sid] = {"key": key, "expires": now + min(max(ttl, 1), MAX_TTL_S),
+                              "offset": None, "clock_token": token, "clock_at": now,
+                              "last_used": now, "last_nonce": 0}
+        return sid, token
 
-    def handle(self, req):
+    def forget_idle(self, now=None):
+        """A session the stick has ended can't sign a close: forget any
+        without an accepted request for IDLE_S, and any whose clock check
+        did not come in time."""
+        now = time.monotonic() if now is None else now
+        for sid in [k for k, v in self.sessions.items()
+                    if now - v["last_used"] > IDLE_S
+                    or (v["offset"] is None and now - v["clock_at"] > CLOCK_CHECK_S)]:
+            del self.sessions[sid]
+
+    def handle(self, req, now=None):
         """Verify one signed request; returns (accepted, reason)."""
+        now = time.monotonic() if now is None else now
+        self.forget_idle(now)
         try:
             label, params, components, fields = parse_signature_input(
                 req["headers"]["signature-input"])
@@ -137,10 +182,34 @@ class Server:
         sess = self.sessions.get(keyid)
         if not sess:
             return False, "unknown session"
-        if time.time() > sess["expires"]:
+        if now > sess["expires"]:
             return False, "session expired"
-        if abs(time.time() - created) > 300:
-            return False, "stale created"
+        # created and expires are on the session's clock; + offset puts them
+        # on the server's. The first request is the clock check (see
+        # finish). After it, drift allows for the stick's clock rate, in the
+        # direction that refuses more, and a signed request that reads
+        # further ahead than that forgets the session (as in the console's
+        # service).
+        clock_check = sess["offset"] is None
+        too_far_ahead = False
+        if clock_check:
+            if fields.get("tag") != sess["clock_token"]:
+                return False, "the first request must be the clock check"
+            if now - sess["clock_at"] > CLOCK_CHECK_S:
+                del self.sessions[keyid]
+                return False, "the clock check came back late"
+            offset, drift = sess["clock_at"] - created, 0.0
+        else:
+            offset = sess["offset"]
+            drift = DRIFT_PPM * 1e-6 * max(0.0, now - sess["clock_at"])
+            age = now - (created + offset)
+            # Judged after the signature, so an unsigned request can't end
+            # a session.
+            too_far_ahead = age < -(MAX_AHEAD_S + drift)
+            if not too_far_ahead and age > MAX_AGE_S - drift:
+                return False, "stale created"
+        if "expires" in fields and fields["expires"] + offset - drift <= now:
+            return False, "expires has passed"
         if nonce <= sess["last_nonce"]:
             return False, f"replayed or out-of-order nonce {nonce} (last {sess['last_nonce']})"
         if req["headers"]["content-digest"] != content_digest(req["body"]):
@@ -151,7 +220,13 @@ class Server:
             sess["key"].verify(der, base.encode(), ec.ECDSA(hashes.SHA256()))
         except InvalidSignature:
             return False, "bad signature"
+        if too_far_ahead:
+            del self.sessions[keyid]
+            return False, "created is ahead of the server's clock: the stick's clock runs fast"
+        if clock_check:
+            sess["offset"] = offset
         sess["last_nonce"] = nonce
+        sess["last_used"] = now
         return True, "ok"
 
 
@@ -327,8 +402,9 @@ def signature_base(req, params):
     return "\n".join(lines)
 
 
-def sign_request(dongle, req, tamper_nonce=False):
-    st, r = dongle.call(0x03, int(time.time()).to_bytes(8, "little"))
+def sign_request(dongle, handle, req, tamper_nonce=False, tag=None):
+    """BEGIN, DATA..., FINISH, each starting with the session's handle."""
+    st, r = dongle.call(0x03, handle)
     if st != OK:
         raise RuntimeError("begin refused: " + ERRORS.get(st, hex(st)))
     nonce = int.from_bytes(r[0:4], "little")
@@ -338,12 +414,14 @@ def sign_request(dongle, req, tamper_nonce=False):
         nonce += 5  # a host trying to pick its own nonce
     inner = " ".join(f'"{c}"' for c in COMPONENTS)
     params = f'({inner});created={created};nonce="{nonce}";keyid="{keyid}";alg="ecdsa-p256-sha256"'
+    if tag is not None:
+        params += f';tag="{tag}"'
     base = signature_base(req, params).encode()
     for i in range(0, len(base), 100):
-        st, _ = dongle.call(0x04, base[i:i + 100])
+        st, _ = dongle.call(0x04, handle + base[i:i + 100])
         if st != OK:
             raise RuntimeError("data refused: " + ERRORS.get(st, hex(st)))
-    st, r = dongle.call(0x05)
+    st, r = dongle.call(0x05, handle)
     if st != OK:
         raise RuntimeError("dongle refused to sign: " + ERRORS.get(st, hex(st)))
     sig = r[:64]  # followed by the pre-issued next nonce and created
@@ -352,9 +430,9 @@ def sign_request(dongle, req, tamper_nonce=False):
     return req
 
 
-def make_request(amount):
+def make_request(amount, path="/api/transfer"):
     body = json.dumps({"to": "savings", "amount": amount}).encode()
-    return {"method": "POST", "url": f"{ORIGIN}/api/transfer", "body": body,
+    return {"method": "POST", "url": f"{ORIGIN}{path}", "body": body,
             "headers": {"content-type": "application/json", "content-digest": content_digest(body)}}
 
 
@@ -413,38 +491,52 @@ def main():
     sid, session_pub = r[0:8], r[8:72]
     print(f"   session id {sid.hex()}, public key {session_pub[:8].hex()}…")
 
-    step("3. Sign in with FIDO2; the challenge commits to the session key")
-    server_nonce, opts, pending = server.start(session_pub, a.ttl)
+    step("3. Sign in with FIDO2; the challenge commits to the session key and the server's time")
+    server_nonce, server_time, opts, pending = server.start(session_pub, a.ttl)
     result = client.get_assertion(opts.public_key)
     response = result.get_response(0)
-    assert server.finish(pending, response) == sid.hex(), "session id is derived from the key"
-    print("   server verified the sign-in and now trusts the session key")
 
     step("4. Hand the dongle the signed client data to activate the session")
     client_data = bytes(response.response.client_data)
-    body = bytes([len(server_nonce)]) + server_nonce + a.ttl.to_bytes(4, "little") + client_data
+    # A secret of our own that only goes to the dongle: the handle is made
+    # from it and the dongle's half, so whoever reads the port after us
+    # never has it.
+    page_secret = os.urandom(16)
+    body = (bytes([len(server_nonce)]) + server_nonce + a.ttl.to_bytes(4, "little")
+            + server_time.to_bytes(8, "little") + page_secret + client_data)
     st, r = dongle.call(0x02, body)
     assert st == OK, "activate: " + ERRORS.get(st, hex(st))
-    print(f"   active for {int.from_bytes(r[0:4], 'little')} s, origin {r[4:].decode()}")
+    # Every later message starts with this handle.
+    handle = hashlib.sha256(HANDLE_TAG + page_secret + r[4:4 + HANDLE_LEN]).digest()[:HANDLE_LEN]
+    print(f"   active for {int.from_bytes(r[0:4], 'little')} s, "
+          f"origin {r[4 + HANDLE_LEN:].decode()}")
 
-    step("5. Sign and send requests (no more button presses)")
+    step("5. The server checks the sign-in, then the session's clock")
+    sid_seen, token = server.finish(pending, response)
+    assert sid_seen == sid.hex(), "session id is derived from the key"
+    clock = sign_request(dongle, handle, make_request(0, "/api/session/clock"), tag=token)
+    ok, why = server.handle(clock)
+    assert ok, "clock check: " + why
+    print("   server verified the sign-in and the clock check, and now trusts the session key")
+
+    step("6. Sign and send requests (no more button presses)")
     sent = []
     for amount in (10, 25, 40):
-        req = sign_request(dongle, make_request(amount))
+        req = sign_request(dongle, handle, make_request(amount))
         ok, why = server.handle(req)
         print(f"   transfer {amount}: {'ACCEPTED' if ok else 'REJECTED'} ({why})  {req['headers']['signature-input'][-60:]}")
         assert ok
         sent.append(req)
 
-    step("6. Attacks")
+    step("7. Attacks")
     # Tamper with fresh, never-sent requests, so only the digest/signature
     # (not the replay check) can catch them.
-    fresh = sign_request(dongle, make_request(50))
+    fresh = sign_request(dongle, handle, make_request(50))
     edited = dict(fresh, body=json.dumps({"to": "attacker", "amount": 50}).encode())
     ok, why = server.handle(edited)
     print(f"   man-in-the-middle edits the body: {'ACCEPTED' if ok else 'REJECTED'} ({why})")
     assert not ok and "content-digest" in why
-    fresh = sign_request(dongle, make_request(60))
+    fresh = sign_request(dongle, handle, make_request(60))
     body = json.dumps({"to": "attacker", "amount": 60}).encode()
     forged = dict(fresh, body=body,
                   headers=dict(fresh["headers"], **{"content-digest": content_digest(body)}))
@@ -458,17 +550,17 @@ def main():
     print(f"   replay of the first request: {'ACCEPTED' if ok else 'REJECTED'} ({why})")
     assert not ok
     try:
-        sign_request(dongle, make_request(99), tamper_nonce=True)
+        sign_request(dongle, handle, make_request(99), tamper_nonce=True)
         print("   host picks its own nonce: SIGNED (unexpected)")
         sys.exit(1)
     except RuntimeError as e:
         print(f"   host picks its own nonce: REFUSED by the dongle ({e})")
 
-    step("7. Close the session")
-    st, _ = dongle.call(0x06)
+    step("8. Close the session")
+    st, _ = dongle.call(0x06, handle)
     assert st == OK
     try:
-        sign_request(dongle, make_request(1))
+        sign_request(dongle, handle, make_request(1))
         print("   after close: SIGNED (unexpected)")
         sys.exit(1)
     except RuntimeError as e:
