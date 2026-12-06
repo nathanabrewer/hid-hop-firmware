@@ -57,7 +57,7 @@
   @keyframes ping  { 0% { opacity: .25; transform: scale(.94); } 20% { opacity: 1; transform: scale(1.04); } 100% { opacity: .25; transform: scale(.94); } }
   /* Stillness is a setting, not a broken state: the same pose, nothing moving. */
   .still #guy * , .still #guy { animation: none !important; }
-  @media (prefers-reduced-motion: reduce) { #guy *, #guy { animation: none !important; } .dance-toggle { display: none; }  }
+  @media (prefers-reduced-motion: reduce) { #guy *, #guy { animation: none !important; } .stage .dance-toggle { display: none; }  }
 
 
   .held { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 3rem; align-items: center; }
@@ -66,6 +66,22 @@
   .held p { max-width: 38rem; }
   .held img { width: 100%; height: auto; display: block; border-radius: 0.5rem; }
   .held figcaption { font-size: 0.9rem; color: var(--soft); margin-top: 0.5rem; }
+
+  /* The 3D view sits on a fixed dark bench in both themes, as a lit object. */
+  .spin3d { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 3rem; align-items: center; margin-top: 3rem; }
+  .spin3d > * { min-width: 0; }
+  .spin3d p { max-width: 30rem; }
+  .spin3d .hint { color: var(--soft); font-size: 0.95rem; }
+  .viewer { position: relative; aspect-ratio: 4 / 5; max-width: 24rem; width: 100%; justify-self: center; border-radius: 0.8rem; border: 1px solid var(--line);
+            background: radial-gradient(ellipse at 50% 40%, #3a3350 0%, #1b1724 70%); overflow: hidden; }
+  .viewer canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; opacity: 0; transition: opacity .5s; }
+  .viewer canvas:active { cursor: grabbing; }
+  .viewer.ready canvas { opacity: 1; }
+  .viewer .fallback { display: none; position: absolute; inset: 0; margin: 0; padding: 1.5rem; align-content: center; text-align: center; color: #d9d3e8; }
+  .viewer .fallback a { color: #e3b8ff; }
+  .viewer.failed .fallback { display: grid; }
+  .viewer.failed canvas, .viewer.failed .dance-toggle { display: none; }
+  .viewer .dance-toggle { right: 0.6rem; bottom: 0.6rem; }
 
   ol.flow { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
   ol.flow li { counter-increment: step; border-top: 4px solid var(--ink); padding-top: 0.9rem; }
@@ -102,6 +118,7 @@
     .stage { order: -1; width: min(70%, 17rem); }
     ol.flow, .list { grid-template-columns: 1fr; }
     .held .photos { max-width: 22rem; }
+    .spin3d { grid-template-columns: 1fr; gap: 1.2rem; }
   }
 </style>
 </head>
@@ -123,7 +140,7 @@
 <div class="hero">
   <div>
     <h1><span>Your phone types it.</span><span class="two">The stick checks who is asking.</span></h1>
-    <p class="lede">HID-HOP is a small USB stick, an iPhone app and a browser extension. Tap a login on your phone and the stick types it into whatever computer it is plugged into. The same stick is a security key.</p>
+    <p class="lede">HID-HOP is a small USB stick, an iPhone app and a browser extension. Tap a login on your phone and the stick types it into whatever computer it is plugged into: the username today, the password next. The same stick is a security key.</p>
     <ul class="facts">
       <li>No account</li>
       <li>No servers of ours</li>
@@ -161,7 +178,7 @@
     </div>
     <div>
       <h3>Software cannot press a button</h3>
-      <p>More programs act for you on your computer, AI assistants among them. A sign-in with the stick needs a finger on its button. Nothing running on the computer can do that part.</p>
+      <p>More programs act for you on your computer, AI assistants among them. A sign-in with the stick is built to need a finger on its button. Nothing running on the computer can do that part.</p>
     </div>
     <div>
       <h3>Your vault is not on the computer</h3>
@@ -175,19 +192,32 @@
   <div class="held">
     <div>
       <h2>If you are holding one</h2>
-      <p>The sticker on your stick brought you here. It is a HID-HOP Pro: a bare circuit board whose edge is the USB plug. The gold fingers go into the port, face up on most computers.</p>
+      <p>The sticker on your stick brought you here. It is a HID-HOP Pro: a bare circuit board whose edge is the USB plug. The contact fingers go into the USB port.</p>
       <p>It has one button, two small lights, a Bluetooth radio to reach your phone, and a secure element chip. Plugged in, a computer sees an ordinary keyboard and a security key. That is why it works on machines where nothing can be installed.</p>
       <p>These first boards are early units for testing. <a href="#status">What works today</a> says exactly how far each part has got.</p>
     </div>
     <div class="photos">
       <figure>
-        <img src="images/stick-front.jpg" width="640" height="1400" alt="The front of a HID-HOP Pro stick: a white circuit board with gold USB contacts at the top, a button, two small lights, the secure element chip and a gold-shielded radio module.">
+        <img src="images/stick-front.jpg" width="640" height="1400" alt="The front of a HID-HOP Pro stick: a white circuit board with the USB contacts at the top, a button, two small lights, the secure element chip and a gold-shielded radio module.">
         <figcaption>Front: the contacts, the button, the lights and the radio.</figcaption>
       </figure>
       <figure>
         <img src="images/stick-back.jpg" width="640" height="1400" alt="The back of a HID-HOP Pro stick: a white circuit board printed with the purple HOP Guard mascot, the HID-HOP name and a QR code on the plug end.">
         <figcaption>Back: the print and the QR code. One of the first ten boards, photographed at the assembler. <a href="sticks.html#board">See the design drawing.</a></figcaption>
       </figure>
+    </div>
+  </div>
+
+  <div class="spin3d">
+    <div class="viewer" id="board3d">
+      <canvas tabindex="0" role="img" aria-label="A 3D model of the HID-HOP Pro circuit board in green, turning slowly to show both sides."></canvas>
+      <p class="fallback">The 3D view needs WebGL, which this browser has switched off. <a href="sticks.html#board">See the flat drawing of both sides.</a></p>
+      <button class="dance-toggle" id="board3dToggle" type="button" aria-pressed="false">Stop turning</button>
+    </div>
+    <div>
+      <h3>Turn it around</h3>
+      <p>This is the board as its design files draw it, in the traditional green. The boards we had made are white, to carry the print; the layout and the parts are the same, and the real boards are a little thicker.</p>
+      <p class="hint">Drag to turn it yourself.</p>
     </div>
   </div>
 </section>
@@ -198,7 +228,7 @@
   <ol class="flow">
     <li><h3>The phone finds the login</h3><p>Your vault lives on your iPhone and opens with Face ID. The browser extension tells the phone which login field has focus, as a keyed fingerprint of the site and never its address.</p></li>
     <li><h3>You tap it</h3><p>The phone sends the keystrokes to the stick over Bluetooth. Making the stick listen only to a paired phone, over an encrypted link, is built and still being checked.</p></li>
-    <li><h3>The stick types it</h3><p>The stick types as a USB keyboard, so typing needs nothing installed. Matching a login to the page uses our browser extension and a small helper app. The extension keeps a pairing key, not your logins.</p></li>
+    <li><h3>The stick types it</h3><p>The stick types as a USB keyboard, so typing needs nothing installed. Matching a login to the page uses our browser extension and a small helper app, seen working in Chrome on a Mac and not released yet. The extension keeps a pairing key, not your logins.</p></li>
   </ol>
 </section>
 
@@ -214,7 +244,7 @@
         <li>Keyboard and mouse control from the phone</li>
         <li>A signed firmware update, sent over USB</li>
         <li>The secure element is detected and identified</li>
-        <li>Status lights that mean one thing each</li>
+        <li>Status lights for connected, not connected and update mode</li>
       </ul>
       <h3>On the list <small>seen working on the earlier dongle</small></h3>
       <ul>
@@ -265,6 +295,7 @@
       <tr><td><span class="led" aria-hidden="true"><i class="w"></i><i class="r on"></i></span>Bright red, steady</td><td>The stick could not start. Unplug it and plug it back in.</td></tr>
     </tbody>
   </table>
+  <p class="note" style="margin-top:1.2rem">Seen on a Pro board so far: connected, not connected and update mode. The others are built and not yet seen.</p>
 </section>
 
 <section id="pair">
@@ -315,8 +346,8 @@
     </div>
     <div>
       <h3>Flash a dongle you already own</h3>
-      <p>HID-HOP firmware also runs on some off-the-shelf nRF52840 dongles. The flasher works in the browser.</p>
-      <a href="flash.html">Open the web flasher</a>
+      <p>HID-HOP firmware also runs on some off-the-shelf nRF52840 dongles. Our browser flasher is switched off until a fixed build is ready.</p>
+      <a href="flash.html">About the flasher</a>
     </div>
     <div>
       <h3>How it compares as a security key</h3>
@@ -334,7 +365,24 @@
 </footer>
 
 </div>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 <script src="site.js"></script>
+<script>
+  // The 3D board is fetched only once its place on the page comes near.
+  (function () {
+    var box = document.getElementById('board3d');
+    if (!box || !('IntersectionObserver' in window)) { if (box) box.classList.add('failed'); return; }
+    var seen = new IntersectionObserver(function (entries) {
+      if (!entries[0].isIntersecting) return;
+      seen.disconnect();
+      var s = document.createElement('script');
+      s.type = 'module'; s.src = 'board3d.js';
+      s.onerror = function () { box.classList.add('failed'); };
+      document.body.appendChild(s);
+    }, { rootMargin: '600px' });
+    seen.observe(box);
+  })();
+</script>
 <script>
   // The mascot is the page's one piece of ambient motion. Anyone can stop
   // it, and the choice is remembered.
