@@ -536,7 +536,7 @@
   <section class="ch" id="c4">
     <div class="kicker">Chapter 4</div>
     <h2>Signing every request, not just the sign-in</h2>
-    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Sign-in is where most keys stop. After that your browser holds a cookie, and a stolen cookie is as good as being you. So on websites that check, I keep signing: every request, about 20 milliseconds each.</div></div>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Sign-in is where most keys stop. After that your browser holds a cookie, and a stolen cookie is as good as being you. So on websites that check, I keep signing: every request, about 20 milliseconds each for the first 16 in a row, then about 170.</div></div>
 
     <p>After a normal login, a website gives the browser a <b>session cookie</b>, a bearer token: whoever presents it is treated as you. Malware that steals browser cookies ("infostealers") is one of the most common ways accounts are taken over today, and it gets around any security key, because the theft happens <i>after</i> sign-in.</p>
     <p>The internet already has a standard for closing that gap: <b>RFC 9421, "HTTP Message Signatures"</b>, published by the IETF (the body that writes the internet's core standards) in February 2024. We didn't invent it. We think it's the strongest way to protect a session, so HID-HOP supports it, and makes it easy to use with a key you can hold.</p>
@@ -684,7 +684,7 @@
     <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Don't take my word for it. Here's what's been run, on what hardware, and what hasn't been checked yet.</div></div>
 
     <div class="g3">
-      <div class="stat"><div class="n">71</div><div class="t">automated firmware tests (51 authenticator, 20 USB transport), all passing (run 2026-11-09)</div></div>
+      <div class="stat"><div class="n">71</div><div class="t">automated firmware tests (51 authenticator, 20 protocol), all passing (run 2026-11-09)</div></div>
       <div class="stat"><div class="n">6</div><div class="t">attacks on signed requests tried against the real key (edited, re-digested, replayed, unsigned, page-chosen nonce, closed session), all rejected</div></div>
       <div class="stat"><div class="n">3</div><div class="t">sign-in targets used: webauthn.io, token2.com, and a local test bench</div></div>
     </div>
@@ -713,7 +713,7 @@
       </div>
     </div>
     <div class="why"><b>Bottom line:</b> HID-HOP is built on industry standards (FIDO2 / CTAP 2.1, RFC 9421), and its security-key protections have been seen working on a test dongle. The Bluetooth side is not finished, and nothing is for sale yet. The HID-HOP Pro stick, with a secure chip made to keep the secret safe even from someone with lab equipment, is built and in testing. Until it has had an outside review, use HID-HOP as a <b>second</b> key alongside one you already trust.</div>
-    <p class="foot">Sources: hid-hop-firmware <code>fido/authenticator</code>, <code>src/</code>, <code>docs/MILESTONES.md</code> (not all published yet) · hid-hop-ios <code>BLEManager.swift</code>, <code>SecurityExperience.swift</code>. Written versions: <code>explainers/</code> and <code>technical/</code> in our docs, not published yet.</p>
+    <p class="foot">Sources: hid-hop-firmware <code>fido/authenticator</code>, <code>src/</code>, <code>docs/MILESTONES.md</code> · hid-hop-ios <code>BLEManager.swift</code>, <code>SecurityExperience.swift</code>. Written versions: <code>explainers/</code> and <code>technical/</code> in our docs, not published yet.</p>
   </section>
 </main>
 </div>

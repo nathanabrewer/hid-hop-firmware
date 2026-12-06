@@ -1,122 +1,129 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID-HOP Web Flasher</title>
+<title>HID-HOP: put firmware on a stick</title>
+<meta name="description" content="Firmware for HID-HOP. A Pro stick from us is built to take only firmware we signed. The ready-made build for your own dongle is paused until a fixed build is ready.">
+<link rel="icon" href="images/hopguy.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bungee&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<script>try{if(localStorage.getItem("hidhop-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 <style>
-  :root{
-    /* palette sampled directly from the HID-HOP logo (docs/images/hopguy.png) */
-    --bg:#070607; --panel:#140a18; --border:#3a1d4a; --text:#f0e6f5;
-    --muted:#a98bb8;
-    --accent:#940dc1;   /* mascot purple */
-    --accent2:#c515d7;  /* magenta-purple */
-    --hot:#ff5af6;      /* hot pink-magenta of the HID-HOP lettering */
-    --good:#3fb950; --bad:#f85149; --warn:#d29922;
-  }
-  *{box-sizing:border-box}
-  body{
-    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
-    background:
-      radial-gradient(900px 500px at 50% -8%, rgba(148,13,193,.30), transparent 60%),
-      var(--bg);
-    background-attachment:fixed;
-    color:var(--text); line-height:1.5;
-  }
-  .wrap{max-width:760px; margin:0 auto; padding:32px 20px 80px}
-  header h1{font-size:1.9rem; margin:0 0 4px}
-  header p{color:var(--muted); margin:0 0 24px}
-  .card{
-    background:var(--panel); border:1px solid var(--border); border-radius:12px;
-    padding:20px 22px; margin:0 0 20px;
-  }
-  .card h2{font-size:1.1rem; margin:0 0 12px}
-  button{
-    font:inherit; font-weight:600; border:0; border-radius:8px; cursor:pointer;
-    padding:11px 18px; color:#fff; transition:filter .15s;
-    background:linear-gradient(135deg, var(--accent), var(--accent2));
-  }
-  button:hover:not(:disabled){filter:brightness(1.1)}
-  button:disabled{opacity:.45; cursor:not-allowed}
-  button.ghost{background:transparent; border:1px solid var(--border); color:var(--text)}
-  .tab{flex:1 1 auto; min-width:180px}
-  .tab.ghost{filter:none}
-  a[download]{display:inline-block;margin-top:4px;font-weight:600;color:#fff;text-decoration:none;
-    padding:9px 16px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
-  a[download]:hover{filter:brightness(1.1)}
-  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
-  .step{display:flex; gap:12px; margin:0 0 14px}
-  .step .n{
-    flex:0 0 26px; height:26px; border-radius:50%; background:var(--border);
-    display:grid; place-items:center; font-size:.8rem; font-weight:700; color:var(--text);
-  }
-  .step .body{flex:1}
-  .step .body b{display:block}
-  .step .body span{color:var(--muted); font-size:.92rem}
-  code{background:#010409; padding:2px 6px; border-radius:5px; font-size:.88em}
-  kbd{background:#21262d;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.85em}
-  #progwrap{margin-top:14px; display:none}
-  #progbar{height:10px; background:#010409; border-radius:6px; overflow:hidden}
-  #progfill{height:100%; width:0%; background:var(--good); transition:width .2s}
-  #progtext{font-size:.85rem; color:var(--muted); margin-top:6px}
-  #log{
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.8rem;
-    background:#010409; border:1px solid var(--border); border-radius:8px;
-    padding:12px; height:170px; overflow:auto; white-space:pre-wrap; margin-top:14px; display:none;
-  }
-  .badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:.78rem;font-weight:600;border:1px solid}
-  .badge.ok{color:var(--good);border-color:var(--good)}
-  .badge.no{color:var(--bad);border-color:var(--bad)}
-  .thanks{border-color:#2f4b2f}
-  .thanks a{color:var(--accent);text-decoration:none}
-  .thanks a:hover{text-decoration:underline}
-  .heart{color:#f778ba}
-  .muted{color:var(--muted)}
-  .notice{background:#1c2128;border-left:3px solid var(--warn);padding:10px 14px;border-radius:0 8px 8px 0;font-size:.9rem;margin:0 0 16px}
-  footer{color:var(--muted);font-size:.82rem;text-align:center;margin-top:32px}
-  footer a{color:var(--muted)}
+  .narrow { max-width: 46rem; }
+  .cardbox p { margin: 0 0 0.7rem; color: var(--soft); }
+  .cardbox .go { font-weight: 700; }
+
+  /* Buttons on this page do things, so they are real buttons in the site's style. */
+  button { font: 700 1rem var(--body); cursor: pointer; padding: 0.7rem 1.1rem; border-radius: 0.6rem; border: 2px solid var(--ink); background: var(--ink); color: var(--board); }
+  button:hover:not(:disabled) { background: var(--hop); border-color: var(--hop); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--ink); }
+  button.ghost:hover:not(:disabled) { background: transparent; color: var(--hop); }
+  button.theme-toggle { font: 700 0.85rem var(--body); background: transparent; color: var(--soft); border: 1px solid var(--line); border-radius: 2rem; padding: 0.3rem 0.8rem; }
+  button.theme-toggle:hover { background: transparent; color: var(--hop); border-color: var(--hop); }
+  .row { display: flex; gap: 0.7rem; flex-wrap: wrap; align-items: center; }
+  .tab { flex: 1 1 14rem; }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; padding: 1.3rem 1.4rem; margin: 1.2rem 0 0; }
+  .panel h3 { margin-bottom: 0.4rem; }
+  .muted { color: var(--soft); }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 1rem 0; }
+  ol.steps li { counter-increment: s; position: relative; padding: 0 0 0.9rem 2.6rem; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; font: 1.3rem/1.2 var(--display); color: var(--hop); }
+  ol.steps li > b { display: block; }
+  ol.steps span { color: var(--soft); }
+  code, kbd { background: var(--mask); border: 1px solid var(--line); border-radius: 0.3rem; padding: 0.05rem 0.35rem; font-size: 0.9em; }
+  a[download] { font-weight: 700; }
+
+  .notice { border-left: 4px solid var(--part); padding: 0.3rem 0 0.3rem 1rem; margin: 0 0 1rem; color: var(--soft); }
+  #progwrap { margin-top: 1rem; display: none; }
+  #progbar { height: 0.6rem; background: var(--mask); border-radius: 0.4rem; overflow: hidden; }
+  #progfill { height: 100%; width: 0%; background: var(--yes); transition: width .2s; }
+  #progtext { font-size: 0.9rem; color: var(--soft); margin-top: 0.4rem; }
+  #log { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--mask); border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.8rem; height: 11rem; overflow: auto; white-space: pre-wrap; margin-top: 1rem; display: none; }
+  .badge { font-weight: 700; }
+  .badge.ok { color: var(--yes); }
+  .badge.no { color: var(--no); }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <p style="margin:0 0 18px;font-size:.92rem"><a href="./" style="color:var(--text);text-decoration:none;font-weight:700">&larr; HID-HOP home</a></p>
-  <header style="text-align:center">
-    <img src="images/hopguy.png" alt="HID-HOP" width="120" height="120"
-         style="image-rendering:auto;filter:drop-shadow(0 0 26px rgba(255,90,246,.45));margin-bottom:6px">
-    <h1 style="background:linear-gradient(90deg,#ff5af6,#940dc1);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent">HID-HOP Web Flasher</h1>
-    <p style="max-width:540px;margin:0 auto 24px">The firmware download is paused for now.</p>
-    <a href="sticks.html" style="display:inline-flex;align-items:center;gap:10px;margin:0 auto 24px;padding:8px 16px 8px 8px;border:1px solid var(--border);border-radius:999px;background:var(--panel);color:var(--text);text-decoration:none;font-size:.92rem">
-      <img src="images/marketing/hopguard.jpg" alt="" width="32" height="32" style="border-radius:50%">
-      <span>HID-HOP Lite and Pro: the two sticks compared &rarr;</span>
-    </a>
-  </header>
 
-  <div class="card" id="paused">
-    <h2>Paused for now</h2>
-    <p style="margin:0 0 12px">I've paused this download to keep you safe. A fixed build is coming, and it will be right here when it's ready.</p>
-    <p style="margin:0" id="earlier"><b>Already put me on a stick or dongle from this page?</b> That version of me has a flaw: someone nearby could type into the computer I'm plugged into. Until the fixed build is here, unplug me when you're not using me. Then come back and flash the fixed build.</p>
-  </div>
+<header class="top">
+  <a class="wordmark" href="./">HID-HOP</a>
+  <nav class="top" aria-label="Site">
+    <a href="explained.html">How it protects you</a>
+    <a href="sticks.html">The sticks</a>
+    <a href="./#status">What works</a>
+    <a href="flash.html" aria-current="page">Flash a dongle</a>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
+  </nav>
+</header>
 
-  <div class="card thanks">
-    <h2>Shoutouts &amp; thanks <span class="heart">♥</span></h2>
-    <p class="muted" style="margin-top:0">This flasher exists because of the folks in our
-      <a href="https://github.com/nathanabrewer/hid-hop-firmware/issues" target="_blank" rel="noopener">issues</a>:</p>
-    <ul>
-      <li><b><a href="https://github.com/drhaitch" target="_blank" rel="noopener">@drhaitch</a></b> —
-        for asking the obvious-in-hindsight question: could we post a compiled firmware to drag onto the dongle, with no toolchain to learn?
-        You were right to ask. 🙌</li>
-      <li><b><a href="https://github.com/jacobmarciniec" target="_blank" rel="noopener">@jacobmarciniec</a></b> —
-        for jumping in to help a stranger compile it, README-in-hand, and being lovely about it.
-        That kindness is the whole vibe. 🤝</li>
-    </ul>
-    <p class="muted" style="margin-bottom:0">Thank you both. Open hardware is better with people like you in the threads.</p>
-  </div>
-
-  <footer>
-    HID-HOP · nRF52840 BLE&#8202;→&#8202;USB HID bridge ·
-    <a href="https://github.com/nathanabrewer/hid-hop-firmware" target="_blank" rel="noopener">source on GitHub</a>
-  </footer>
+<main>
+<div class="page-top">
+  <h1><span>Put firmware</span><span class="two">on a stick.</span></h1>
+  <p class="lede">Which firmware, and how it gets on, depends on where the stick came from. A Pro stick from us is built to take only firmware we signed. A dongle you own or built is yours to load as you like; our ready-made build for it is paused for now.</p>
 </div>
 
+<section id="which">
+  <h2>Which one do you have?</h2>
+  <div class="pair-cards">
+    <div class="cardbox pro">
+      <h3>A HID-HOP Pro from us</h3>
+      <p>The white board with HOP Guard printed on the back. It is built to start only firmware we signed.</p>
+      <p class="go"><a href="#pro">Signed updates for Pro</a></p>
+    </div>
+    <div class="cardbox">
+      <h3>A dongle you own or built</h3>
+      <p>An off-the-shelf nRF52840 dongle, or a board you made yourself. Nothing is locked: it runs whatever firmware you load. Our ready-made build is paused for now.</p>
+      <p class="go"><a href="#open">About our build</a></p>
+    </div>
+  </div>
+  <p class="note" style="margin-top:1.6rem">The two do not mix: a Pro stick from us is built not to run firmware we did not sign. That is the lock doing its job, not a fault.</p>
+</section>
+
+<section id="pro">
+  <h2>HID-HOP Pro: signed firmware from us</h2>
+  <div class="prose">
+    <p>Each Pro release will be one file, signed with our release key. The stick checks that signature every time it starts, and is built not to run firmware we did not sign; the tests that hand it a bad update are next. We plan to publish the source of each release beside it, so you can read exactly what was signed.</p>
+    <ol class="steps">
+      <li><b>Get the signed release</b><span>Signed Pro releases will be listed here. None is published yet: the one board brought up so far runs firmware signed with a development key.</span></li>
+      <li><b>Put the stick in update mode</b><span>Hold its button while you plug it in. A bright, steady white light means it is waiting for firmware over USB.</span></li>
+      <li><b>Send the file</b><span>Today this is done with our own small sending tool, <code>scripts/usb-update.sh</code> in the firmware source; ordinary update tools do not speak to this bootloader. Sending from this page in the browser is not built yet.</span></li>
+    </ol>
+    <p class="note">Want to run your own firmware on this hardware? Build your own stick, or flash a dongle you own. A stick you build takes your signing key, not ours. <a href="sticks.html#locked">Why a Pro stick from us is locked.</a></p>
+  </div>
+</section>
+
+<section id="open">
+  <h2>Our build, for your own dongle</h2>
+  <div class="narrow">
+    <p class="notice" id="paused"><b>Paused for now.</b> I've paused this download to keep you safe. A fixed build is coming, and it will be right here when it's ready.</p>
+    <p class="notice" id="earlier"><b>Already put me on a stick or dongle from this page?</b> That version of me has a flaw: someone nearby could type into the computer I'm plugged into. Until the fixed build is here, unplug me when you're not using me. Then come back and flash the fixed build.</p>
+  </div>
+</section>
+
+<section id="thanks">
+  <h2>Thanks</h2>
+  <div class="prose">
+    <p>This flasher exists because of people in our <a href="https://github.com/nathanabrewer/hid-hop-firmware/issues" target="_blank" rel="noopener">issues</a>.</p>
+    <p><b><a href="https://github.com/drhaitch" target="_blank" rel="noopener">@drhaitch</a></b> asked the obvious-in-hindsight question: could we post a compiled firmware to drag onto the dongle, with no toolchain to learn? They were right to ask.</p>
+    <p><b><a href="https://github.com/jacobmarciniec" target="_blank" rel="noopener">@jacobmarciniec</a></b> jumped in to help a stranger compile it, README in hand, and was lovely about it.</p>
+    <p>Thank you both. Projects like this get better with people like you in the threads.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The sticks</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a></p></nav>
+  <p>HID-HOP is a prototype; it is not FIDO Certified and has not had an outside security audit.</p>
+</footer>
+
+</div>
+<script src="site.js"></script>
 </body>
 </html>
