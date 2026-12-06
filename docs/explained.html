@@ -653,7 +653,7 @@
   <h2>Face ID instead of the PIN: taken out</h2>
   <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">I used to let your phone's Face ID stand in for my PIN. Our own security review found a way that could be misused, so I've taken it out of my firmware, and the next version of the app won't offer it. Until something safer is ready, I ask for my PIN.</div></div>
   <p>A new way to approve a sign-in on your phone has been designed and is going through our security review. It is not built yet, and it will go on this page only once we have seen it work.</p>
-  <p>The phone can still <b>change the security-key PIN</b> over the Bluetooth link. We saw that work on our test dongle in November. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. A test sends every other command over it and confirms each is refused, so the phone can never sign in, register, list your accounts or reset the key. Like the rest of the security key, it is in our test builds only, not yet in a build you can download.</p>
+  <p>The phone can still <b>change the security-key PIN</b> over the Bluetooth link. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. A test sends every other command over it and confirms each is refused, so the phone can never sign in, register, list your accounts or reset the key. We saw an earlier version of it work on our test dongle in November; the current version has not been seen on hardware yet. Like the rest of the security key, it is in our test builds only, not yet in a build you can download.</p>
   </section>
 
   <!-- 7 -->
