@@ -201,7 +201,7 @@
   <a href="#c3"><span>3</span>Button, PIN, and guessing</a>
   <a href="#c4"><span>4</span>Signing every request</a>
   <a href="#c5"><span>5</span>The activity log</a>
-  <a href="#c6"><span>6</span>Face ID and the phone</a>
+  <a href="#c6"><span>6</span>Face ID: taken out</a>
   <a href="#c7"><span>7</span>Who can beat it?</a>
   <a href="#c8"><span>8</span>The evidence</a>
   <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
@@ -512,7 +512,7 @@
     <div class="g2">
       <div class="card">
         <h3>👆 Presence: the physical button</h3>
-        <p style="font-size:16px">Every request to register or sign in is <b>parked</b> until the button is pressed, while the key tells the browser "waiting for touch" every 100 ms. After 30 seconds it gives up. Only a press made <i>while a request is waiting</i> counts, so a press can't be saved up for later. No Bluetooth, phone or software command can stand in for it.</p>
+        <p style="font-size:16px">Every request to register or sign in is <b>parked</b> until the button is pressed, while the key tells the browser "waiting for touch" every 100 ms. After 30 seconds it gives up. Only a press made <i>while a request is waiting</i> counts, so a press can't be saved up for later. The firmware is written so that no Bluetooth, phone or software command can stand in for it. Our lab builds have a test-only switch that can, and it is never to be turned on in a build given to anyone.</p>
       </div>
       <div class="card">
         <h3>🔢 Verification: the PIN</h3>
@@ -614,7 +614,7 @@
       <div class="b4" style="flex:3">flags<small>1</small></div>
       <div class="b5" style="flex:32">SHA-256 of the website<small>32 bytes</small></div>
     </div>
-    <p style="font-size:14px;color:var(--muted);margin-top:0">The flags record two facts: <b>UP</b>, the button was pressed (user present), and <b>UV</b>, your PIN or Face ID verified you (user verified).</p>
+    <p style="font-size:14px;color:var(--muted);margin-top:0">The flags record two facts: <b>UP</b>, the button was pressed (user present), and <b>UV</b>, your PIN verified you (user verified).</p>
 
     <div class="g2">
       <div class="card">
@@ -650,32 +650,10 @@
   <!-- 6 -->
   <section class="ch" id="c6">
     <div class="kicker">Chapter 6</div>
-    <h2>Face ID instead of the PIN, and what that trusts</h2>
-    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">With this on, when a site wants verification I ask your phone instead of making you type the PIN. But be clear on the deal: I'm trusting your phone's word.</div></div>
-
-    <div class="g2">
-      <div class="card">
-        <h3>What happens</h3>
-        <div class="flow">
-          <div class="st"><i></i><div><span class="who w-site">site</span>asks for a verified sign-in</div></div>
-          <div class="st"><i></i><div><span class="who w-hop">key</span>sees the opted-in phone is connected, so it offers built-in verification instead of the PIN</div></div>
-          <div class="st"><i></i><div><span class="who w-hop">key</span>sends the phone "Is this you? github.com" with a one-time ask number</div></div>
-          <div class="st"><i></i><div><span class="who w-ph">phone</span>runs Face ID (no passcode fallback) and answers yes or no for that ask number only</div></div>
-          <div class="st"><i></i><div><span class="who w-hop">key</span>still waits for the <b>button</b>; both must happen within 30 s</div></div>
-        </div>
-      </div>
-      <div class="card">
-        <h3>The chain of trust</h3>
-        <ul class="chk">
-          <li class="y">The phone must be <b>bonded</b> over Bluetooth LE Secure Connections (encrypted, protected against interception). A new phone can bond only during a 30-second window opened by holding the key's button.</li>
-          <li class="y">The link must be unlocked with the <b>Bluetooth app PIN</b>, and answers count only from the connection that turned the feature on.</li>
-          <li class="y">The <b>button press</b> is still required. Face ID replaces the PIN, never presence.</li>
-          <li class="w">The key can't see your face; it trusts the app's report. A compromised app on your paired phone could approve without a face, though it still couldn't press the button.</li>
-          <li class="w">The Bluetooth app PIN starts as <b>123456</b>. Change it: it's part of this chain.</li>
-        </ul>
-      </div>
-    </div>
-    <p>Separately, the phone can <b>change the security-key PIN</b> over the same protected link. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. A test sends every other command over it and confirms each is refused, so the phone can never sign in, register, list your accounts or reset the key.</p>
+  <h2>Face ID instead of the PIN: taken out</h2>
+  <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">I used to let your phone's Face ID stand in for my PIN. Our own security review found a way that could be misused, so I've taken it out of my firmware, and the next version of the app won't offer it. Until something safer is ready, I ask for my PIN.</div></div>
+  <p>A new way to approve a sign-in on your phone has been designed and is going through our security review. It is not built yet, and it will go on this page only once we have seen it work.</p>
+  <p>The phone can still <b>change the security-key PIN</b> over the Bluetooth link. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. Setting or changing it also waits for a press on the stick's button. A test sends every other command over it and confirms each is refused, so the phone can never sign in, register, list your accounts or reset the key.</p>
   </section>
 
   <!-- 7 -->
@@ -688,14 +666,13 @@
       <tr><th>Attacker</th><th>Result</th><th>Why</th></tr>
       <tr><td>Look-alike phishing site</td><td><span class="pill ok">Stopped</span></td><td>The credential is bound to the real site name, which the browser supplies (chapter 2).</td></tr>
       <tr><td>Website's database is stolen</td><td><span class="pill ok">Stopped</span></td><td>The site holds only public keys and credential IDs; neither can sign.</td></tr>
-      <tr><td>Malware tries to sign in silently</td><td><span class="pill ok">Stopped</span></td><td>Every sign-in needs a physical button press during the request.</td></tr>
+      <tr><td>Malware tries to sign in silently</td><td><span class="pill ok">Stopped</span></td><td>Every sign-in needs a physical button press during the request. Seen on our test dongle; builds for users leave out the lab's test switch.</td></tr>
       <tr><td>Someone alters or replays a request after it's signed (for example a malicious proxy)</td><td><span class="pill ok">Stopped</span></td><td>Digest, signature and nonce checks, verified on hardware (chapter 4). Applies to sites that check continuous signatures. (On the open network, HTTPS already prevents tampering.)</td></tr>
-      <tr><td>Stranger within Bluetooth range</td><td><span class="pill part">Partly · update next</span></td><td>The key's commands need a bonded, encrypted link (bonding only in the button window) plus the app PIN. But today's firmware is built on an older Bluetooth software stack that has published flaws reachable over the air. Moving to the current stack is next.</td></tr>
+      <tr><td>Stranger within Bluetooth range</td><td><span class="pill no">Not yet · fix next</span></td><td>Requiring a bonded, encrypted link for the key's commands is built but not yet checked on hardware, and today's firmware is built on an older Bluetooth software stack that has published flaws reachable over the air. Both are next.</td></tr>
       <tr><td>Thief steals your session cookie</td><td><span class="pill part">Depends on the site</span></td><td>Useless on sites using continuous signing. On ordinary sites a stolen cookie works as it always has.</td></tr>
       <tr><td>Thief has your key but not your PIN</td><td><span class="pill part">Mostly stopped</span></td><td>8 guesses, then locked. Where a site uses the key as a second factor without a PIN, they'd still need your password.</td></tr>
       <tr><td>Malware on your computer during an open signing session</td><td><span class="pill part">Limited</span></td><td>It could get requests signed for that one site until the session ends (≤ 8 h, button press, or unplug). Every session is logged.</td></tr>
-      <tr><td>Compromised app on your paired phone, Face ID on</td><td><span class="pill part">Limited</span></td><td>It could stand in for the PIN, but not the button press. Turning Face ID approval off removes this path.</td></tr>
-      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a dedicated secure element, built to resist lab extraction, and it starts only signed firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it is on HID-HOP Lite; moving it into the secure element is the step being finished. <a href="sticks.html">The two sticks compared.</a></td></tr>
+      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a dedicated secure element, built to resist lab extraction, and it is built to start only signed firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it is on HID-HOP Lite; moving it into the secure element is the step being finished. <a href="sticks.html">The two sticks compared.</a></td></tr>
       <tr><td>You lose the key</td><td><span class="pill next">Next: backup &amp; recovery</span></td><td>Backup and recovery are on the roadmap. Today, register a second key on important accounts.</td></tr>
     </table>
   </section>
@@ -720,8 +697,7 @@
           <li class="y">Credential management: list and delete stored accounts</li>
           <li class="y">Activity log pushed to an iPhone 16 Pro Max, with exact times</li>
           <li class="y">PIN changed from the phone, retry count shown</li>
-          <li class="y">Face ID sign-in in Chrome with no PIN box; the PIN returns when it's switched off</li>
-          <li class="y">Continuous signing: edited, re-digested, replayed, unsigned, page-chosen-nonce and closed-session requests all rejected</li>
+            <li class="y">Continuous signing: edited, re-digested, replayed, unsigned, page-chosen-nonce and closed-session requests all rejected</li>
         </ul>
       </div>
       <div class="card">
@@ -736,8 +712,8 @@
         </ul>
       </div>
     </div>
-    <div class="why"><b>Bottom line:</b> HID-HOP protects you today. It's built on industry standards (FIDO2 / CTAP 2.1, RFC 9421), and its core protections are working and tested on real hardware. The HID-HOP Pro stick, with a secure chip made to keep the secret safe even from someone with lab equipment, is built and in testing. Until it has had an outside review, use HID-HOP as a <b>second</b> key alongside one you already trust.</div>
-    <p class="foot">Sources: hid-hop-firmware <code>fido/authenticator</code>, <code>src/</code>, <code>docs/MILESTONES.md</code> · hid-hop-ios <code>BLEManager.swift</code>, <code>SecurityExperience.swift</code>. Written versions: <code>explainers/</code> and <code>technical/</code> in this repo.</p>
+    <div class="why"><b>Bottom line:</b> HID-HOP is built on industry standards (FIDO2 / CTAP 2.1, RFC 9421), and its security-key protections have been seen working on a test dongle. The Bluetooth side is not finished, and nothing is for sale yet. The HID-HOP Pro stick, with a secure chip made to keep the secret safe even from someone with lab equipment, is built and in testing. Until it has had an outside review, use HID-HOP as a <b>second</b> key alongside one you already trust.</div>
+    <p class="foot">Sources: hid-hop-firmware <code>fido/authenticator</code>, <code>src/</code>, <code>docs/MILESTONES.md</code> (not all published yet) · hid-hop-ios <code>BLEManager.swift</code>, <code>SecurityExperience.swift</code>. Written versions: <code>explainers/</code> and <code>technical/</code> in our docs, not published yet.</p>
   </section>
 </main>
 </div>
