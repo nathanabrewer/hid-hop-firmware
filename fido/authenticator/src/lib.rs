@@ -47,9 +47,10 @@ mod session;
 mod slot_ops;
 pub mod slots;
 
-/// Continuous-signing constants the firmware and tests need.
+/// Continuous-signing constants, and the challenge layout, that the firmware,
+/// the tests and other implementations of the protocol need.
 pub mod session_consts {
-    pub use crate::session::PRESIG_POOL;
+    pub use crate::session::{challenge, handle, HANDLE_LEN, PAGE_SECRET_LEN, PRESIG_POOL};
 }
 mod store;
 
@@ -59,6 +60,26 @@ use p256::ecdsa::SigningKey;
 use zeroize::{Zeroize, Zeroizing};
 
 pub use store::{MemoryStore, Store, StoreError, CAPACITY, PIN_KEY, RECORD_KEY, RECORD_LEN};
+
+/// Why a signing session ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SessionEnd {
+    /// CLOSE with the session's handle, or a key slot change.
+    Closed,
+    /// PREPARE while it was open.
+    Replaced,
+    /// A button press with no request waiting.
+    Button,
+    /// It reached its time limit.
+    Expired,
+    /// Its transport went away (see `close_session_on_disconnect`).
+    Transport,
+    /// A message without its handle: someone other than its opener holds
+    /// the port.
+    WrongHandle,
+    /// The random generator repeated an r.
+    Random,
+}
 
 pub const SLOTS: usize = 8;
 pub const HANDLE_LEN: usize = 50;
@@ -432,6 +453,9 @@ pub struct Authenticator {
     /// Last assertion signed with user presence (opens a signing session).
     last_up: session::LastUp,
     session: session::Session,
+    /// Checks every draw for a session, across sessions, for as long as
+    /// the stick runs (see `session::DrawCheck`).
+    draws: session::DrawCheck,
     /// Set only while `process_phone` runs.
     phone_request: bool,
     /// The USB request parked for evidence or held by the log, for
@@ -487,6 +511,7 @@ impl Authenticator {
             prompt_len: 0,
             last_up: session::LastUp::none(),
             session: session::Session::new(),
+            draws: session::DrawCheck::new(),
             phone_request: false,
             audit_rp: [0; 32],
             logged: false,
@@ -840,13 +865,11 @@ impl Authenticator {
     }
 
     /// Continuous request signing (see `session.rs` and
-    /// docs/continuous-signing-design.md). `dongle_unix_s` is the dongle's own
-    /// phone-anchored clock, 0 when unknown. `out` must hold at least 128 bytes.
+    /// docs/continuous-signing-design.md). `out` must hold at least 128 bytes.
     pub fn process_session<P: Platform>(
         &mut self,
         platform: &mut P,
         input: &[u8],
-        dongle_unix_s: u64,
         out: &mut [u8],
     ) -> usize {
         if out.len() < 128 {
@@ -861,17 +884,27 @@ impl Authenticator {
         };
         match op {
             0x01 => {
-                self.end_session(platform, 1);
-                let mut random = |b: &mut [u8]| platform.random(b);
+                // PREPARE needs no handle: whoever holds the port may start
+                // over. It ends an open session first (wiping its key and
+                // handle), and the new one opens only with a fresh sign-in
+                // and a press.
+                self.end_session(platform, SessionEnd::Replaced);
+                let draws = &mut self.draws;
+                let mut random =
+                    |b: &mut [u8]| draws.draw(&mut |o: &mut [u8]| platform.random(o), b);
                 self.session.prepare(&mut random, out)
             }
             0x02 => {
+                let draws = &mut self.draws;
+                let mut random =
+                    |b: &mut [u8]| draws.draw(&mut |o: &mut [u8]| platform.random(o), b);
                 let n = self
                     .session
-                    .activate(body, &mut self.last_up, now, dongle_unix_s, out);
+                    .activate(body, &mut self.last_up, now, &mut random, out);
                 if out[0] == session::OK {
                     // The open record goes on flash before the session can
-                    // sign anything; without it the session is cleared.
+                    // sign anything; without it the session is cleared. The
+                    // record holds the origin, never the handle.
                     let act = LogAct {
                         op: log::OP_SESSION,
                         result: OK,
@@ -890,7 +923,38 @@ impl Authenticator {
                 }
                 n
             }
-            0x03 => self.session.begin(body, now, dongle_unix_s, out),
+            0x03..=0x08 => match self.session.after_handle(body) {
+                Ok(rest) => self.session_op(platform, op, rest, now, out),
+                Err(refused) => {
+                    // The same answer whether or not a session is open, so a
+                    // later holder of the port learns nothing. A message
+                    // without the handle while one is open comes from
+                    // someone other than its opener: the session ends.
+                    if refused == session::Refused::WrongHandle {
+                        self.end_session(platform, SessionEnd::WrongHandle);
+                    }
+                    out[0] = session::ERR_NO_SESSION;
+                    1
+                }
+            },
+            _ => {
+                out[0] = session::ERR_INVALID;
+                1
+            }
+        }
+    }
+
+    /// BEGIN to SIGN for the open session, `body` after its handle.
+    fn session_op<P: Platform>(
+        &mut self,
+        platform: &mut P,
+        op: u8,
+        body: &[u8],
+        now: u32,
+        out: &mut [u8],
+    ) -> usize {
+        match op {
+            0x03 => self.session.begin(body, now, out),
             0x04 => self.session.data(body, now, out),
             0x05 | 0x08 => {
                 // The log counts each signature before it is made, so a
@@ -904,23 +968,26 @@ impl Authenticator {
                     out[0] = session::ERR_LOG;
                     return 1;
                 }
-                let mut random = |b: &mut [u8]| platform.random(b);
-                if op == 0x05 {
+                let draws = &mut self.draws;
+                let mut random =
+                    |b: &mut [u8]| draws.draw(&mut |o: &mut [u8]| platform.random(o), b);
+                let n = if op == 0x05 {
                     self.session.finish(now, &mut random, out)
                 } else {
                     self.session.sign(body, now, &mut random, out)
+                };
+                if self.session.generator_repeated() || self.draws.failed() {
+                    // The reply already says "random" and holds no signature.
+                    self.end_session(platform, SessionEnd::Random);
                 }
+                n
             }
             0x06 => {
-                self.end_session(platform, 0);
+                self.end_session(platform, SessionEnd::Closed);
                 out[0] = session::OK;
                 1
             }
-            0x07 => self.session.info(now, out),
-            _ => {
-                out[0] = session::ERR_INVALID;
-                1
-            }
+            _ => self.session.info(now, out),
         }
     }
 
@@ -932,7 +999,7 @@ impl Authenticator {
     pub fn session_tick<P: Platform>(&mut self, platform: &mut P) {
         let now = platform.now_ms();
         if self.session.expired(now) {
-            self.end_session(platform, 3);
+            self.end_session(platform, SessionEnd::Expired);
         }
         if self.last_up.valid && now.wrapping_sub(self.last_up.at_ms) > session::ACTIVATE_WINDOW_MS
         {
@@ -942,16 +1009,17 @@ impl Authenticator {
 
     /// The owner pressed the button with no request waiting: end any session.
     pub fn close_session_by_user<P: Platform>(&mut self, platform: &mut P) {
-        self.end_session(platform, 2);
+        self.end_session(platform, SessionEnd::Button);
     }
 
     /// The transport the session came over went away: the serial port's
-    /// host dropped DTR, or the USB bus was reset, disconnected or suspended.
-    /// Whoever speaks next is not known to be the page that opened the
-    /// session, so the session ends (logged as closed, its pool wiped), and
-    /// a pending presence record cannot open one for them either.
+    /// host dropped DTR or set a new line coding (reopened the port), or the
+    /// USB bus was reset, disconnected or suspended. Whoever speaks next is
+    /// not known to be the page that opened the session, so the session ends
+    /// (its pool, key and handle wiped), and a pending presence record cannot
+    /// open one for them either.
     pub fn close_session_on_disconnect<P: Platform>(&mut self, platform: &mut P) {
-        self.end_session(platform, 4);
+        self.end_session(platform, SessionEnd::Transport);
         self.last_up = session::LastUp::none();
     }
 
@@ -960,8 +1028,16 @@ impl Authenticator {
     /// if it did work (call again later to keep filling).
     pub fn session_precompute<P: Platform>(&mut self, platform: &mut P) -> bool {
         let now = platform.now_ms();
-        let mut random = |b: &mut [u8]| platform.random(b);
-        self.session.precompute(&mut random, now)
+        let draws = &mut self.draws;
+        let mut random = |b: &mut [u8]| draws.draw(&mut |o: &mut [u8]| platform.random(o), b);
+        let worked = self.session.precompute(&mut random, now);
+        // A failed draw check leaves the session open with nothing drawn:
+        // end it here (the pool, key and handle are wiped).
+        if self.session.generator_repeated() || (self.draws.failed() && self.session.is_active(now))
+        {
+            self.end_session(platform, SessionEnd::Random);
+        }
+        worked
     }
 
     /// Signature halves ready in the pool (diagnostics/tests).
@@ -974,14 +1050,20 @@ impl Authenticator {
         self.session.is_active(now_ms)
     }
 
-    /// `reason`: 0 closed by the page, 1 replaced, 2 button, 3 expired, 4 the
-    /// transport went away. The close updates the session's own record (its
-    /// count and how it ended).
-    fn end_session<P: Platform>(&mut self, platform: &mut P, reason: u8) {
+    /// Ends the session, if one was prepared or open, updating its record
+    /// (count and how it ended). Every way a session ends comes here or to
+    /// `Session::close`, which wipes the key, the handle and the pool.
+    fn end_session<P: Platform>(&mut self, platform: &mut P, why: SessionEnd) {
         let was_active = self.session.is_active(platform.now_ms());
         let had = !self.session.origin().is_empty();
         if had {
-            let state = if was_active && reason != 3 {
+            // Only two states describe a session that ended while open:
+            // expired, and closed for every other reason. The iPhone app
+            // shows the states it knows (1 to 5) and nothing for any other
+            // value, so a state of its own for a transport end, a wrong
+            // handle or a repeated r would hide how the session ended until
+            // the app learns it.
+            let state = if was_active && why != SessionEnd::Expired {
                 log::SESSION_CLOSED
             } else {
                 log::SESSION_EXPIRED

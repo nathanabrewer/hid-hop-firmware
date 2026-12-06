@@ -36,6 +36,12 @@
 #include <zephyr/sys/ring_buffer.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/reboot.h>
+#ifdef CONFIG_HIDHOP_FIDO2_LAB
+#include <zephyr/drivers/uart/cdc_acm.h>
+#ifndef CONFIG_CDC_ACM_DTE_RATE_CALLBACK_SUPPORT
+#error "the signing session ends on a new line coding: needs CONFIG_CDC_ACM_DTE_RATE_CALLBACK_SUPPORT"
+#endif
+#endif
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +66,33 @@ static uint8_t rx_ring_buf_data[RX_RING_BUF_SIZE];
 static uint8_t tx_ring_buf_data[TX_RING_BUF_SIZE];
 static struct ring_buf rx_ring_buf;
 static struct ring_buf tx_ring_buf;
+/* The serial work queue and other threads put into tx_ring_buf; the CDC
+ * class's callback, on the USB work queue, takes from it. */
+static struct k_spinlock tx_lock;
+#ifdef CONFIG_HIDHOP_FIDO2_LAB
+/* What fido2_usb_transport_ends() said when tx_ring_buf was last emptied. */
+static uint32_t tx_ends_seen;
+
+/* Output queued before the transport last ended (the port closed or changed
+ * hands, the USB bus was reset or suspended) is not sent after it: a reply
+ * to the old holder, a signature or ACTIVATE's answer, does not reach
+ * whoever opens the port next. Run under tx_lock before every put and take,
+ * so whatever is put after an end is kept, whatever thread or work queue
+ * the end and the put come from. What the CDC class already holds when the
+ * host stops reading stays at the endpoint: usually one packet's 64 or 65
+ * bytes, up to about 129 at the class buffer's wrap, which can hold one
+ * signature over the old holder's own request
+ * (docs/continuous-signing-design.md, section 7). */
+static void tx_drop_if_ended_locked(void)
+{
+    uint32_t ends = fido2_usb_transport_ends();
+
+    if (ends != tx_ends_seen) {
+        tx_ends_seen = ends;
+        ring_buf_reset(&tx_ring_buf);
+    }
+}
+#endif
 
 /* Line buffer for parsing */
 static char line_buf[JSONL_MAX_LINE_LEN];
@@ -140,18 +173,35 @@ static uint8_t sess_rx[FIDO2_SESSION_MAX_REQUEST];
 static size_t sess_rx_len;
 static uint8_t sess_tx[256];
 static size_t sess_tx_len;
+/* What fido2_usb_transport_ends() said when sess_rx was last emptied. */
+static uint32_t rx_ends_seen;
 
 static void sess_send_fn(struct k_work *work)
 {
     ARG_UNUSED(work);
     static char data[16 + 2 * sizeof(sess_tx)];
-    int n = snprintf(data, sizeof(data), "\"h\":\"");
-    for (size_t i = 0; i < sess_tx_len && n < (int)sizeof(data) - 3; i++) {
-        n += snprintf(data + n, sizeof(data) - n, "%02x", sess_tx[i]);
+    /* A reply to a request queued before the port last changed hands is
+     * dropped here (see sess_ends in fido2_usb.c). An end that comes after
+     * this check, from any context (host_gone() on this work queue, or the
+     * USB stack's reset, suspend or line coding), is caught at the send
+     * buffer instead: tx_drop_if_ended_locked() empties everything put
+     * before it. Neither step depends on how the work queues are scheduled. */
+    bool current = fido2_usb_session_reply_current();
+    if (current) {
+        int n = snprintf(data, sizeof(data), "\"h\":\"");
+        for (size_t i = 0; i < sess_tx_len && n < (int)sizeof(data) - 3; i++) {
+            n += snprintf(data + n, sizeof(data) - n, "%02x", sess_tx[i]);
+        }
+        snprintf(data + n, sizeof(data) - n, "\"");
     }
-    snprintf(data + n, sizeof(data) - n, "\"");
+    /* The reply may hold a session's handle: keep no copy once it is sent. */
+    memset(sess_tx, 0, sizeof(sess_tx));
+    sess_tx_len = 0;
     fido2_usb_session_done();
-    jsonl_serial_send_event("sess", data);
+    if (current) {
+        jsonl_serial_send_event("sess", data);
+        memset(data, 0, sizeof(data));
+    }
 }
 static K_WORK_DEFINE(sess_send_work, sess_send_fn);
 
@@ -172,6 +222,15 @@ static int hexval(char c)
 
 static void sess_line(const char *line)
 {
+    /* A message half received when the transport ended, whatever the end
+     * (DTR, a new line coding, the USB bus), is dropped: the next holder's
+     * lines never complete the old holder's message. */
+    uint32_t ends = fido2_usb_transport_ends();
+    if (ends != rx_ends_seen) {
+        rx_ends_seen = ends;
+        memset(sess_rx, 0, sizeof(sess_rx));
+        sess_rx_len = 0;
+    }
     const char *h = strstr(line, "\"h\":\"");
     if (!h) { jsonl_serial_send_event("sess", "\"error\":\"no h\""); return; }
     h += 5;
@@ -194,18 +253,31 @@ static void sess_line(const char *line)
     if (!queued) { jsonl_serial_send_event("sess", "\"error\":\"busy\""); }
 }
 
-/* The stick cannot tell which program sends a session message: the session
- * belongs to whoever holds the serial port. When the holder lets go (DTR
- * drops: the tab closed, reloaded or crashed, the program exited), the
- * session ends, so the next program to open the port does not inherit it.
- * The DTR line is read here every DTR_POLL_MS as well as when input
- * arrives, because input alone would only show the drop once the next
- * holder writes. DTR is a level, so anything that opens the port within
- * one poll after the holder lets go (another program, or another web page
- * retrying its open) inherits the session; closing that gap needs a secret
- * only the opener holds (docs/continuous-signing-design.md, section 7). */
+/* The stick cannot tell which program sends a session message. What keeps
+ * the next holder of the port out of the session is its handle, which the
+ * opener made at ACTIVATE from a secret it sent and the stick's half, and
+ * must put in front of every message (docs/continuous-signing-design.md,
+ * section 3). On top of that, the session ends when the holder lets go (DTR
+ * drops: the tab closed, reloaded or crashed, the program exited). The DTR
+ * line is read here every DTR_POLL_MS as well as when input arrives,
+ * because input alone would only show the drop once the next holder
+ * writes. DTR is a level, so a drop and a new open within one poll leave no
+ * trace; the handle covers that gap. */
 #define DTR_POLL_MS 20
 static struct k_work_delayable dtr_watch;
+
+/* A host sets the line coding when it opens the port (a browser does on
+ * every open()), so this ends the session too. Zephyr calls it only when the
+ * rate differs from the last one set (cdc_acm.c), so it catches a reopen at
+ * another rate, not every reopen; it is a second line behind the handle.
+ * Called from the USB stack's context: fido2_usb_session_end() only sets
+ * atomics. */
+static void line_coding_set(const struct device *dev, uint32_t rate)
+{
+    ARG_UNUSED(dev);
+    ARG_UNUSED(rate);
+    fido2_usb_session_end();
+}
 #endif
 
 /* System work queue only (as is everything that reads the port). */
@@ -263,6 +335,9 @@ int jsonl_serial_init(void)
 #ifdef CONFIG_HIDHOP_FIDO2_LAB
     k_work_init_delayable(&dtr_watch, dtr_watch_fn);
     k_work_schedule(&dtr_watch, K_MSEC(DTR_POLL_MS));
+    if (cdc_acm_dte_rate_callback_set(cdc_dev, line_coding_set) != 0) {
+        LOG_WRN("CDC ACM: no line coding callback; sessions end on DTR only");
+    }
 #endif
     LOG_INF("JSONL serial initialized");
 
@@ -333,10 +408,16 @@ static void uart_irq_handler(const struct device *dev, void *user_data)
             }
         }
 
-        /* Handle TX */
+        /* Handle TX. The class is handed at most one packet's worth at a
+         * time, and the next only once the host has taken it (tx_ready). */
         if (uart_irq_tx_ready(dev)) {
             uint8_t buf[64];
+            k_spinlock_key_t key = k_spin_lock(&tx_lock);
+#ifdef CONFIG_HIDHOP_FIDO2_LAB
+            tx_drop_if_ended_locked();
+#endif
             uint32_t len = ring_buf_get(&tx_ring_buf, buf, sizeof(buf));
+            k_spin_unlock(&tx_lock, key);
             if (len > 0) {
                 uart_fifo_fill(dev, buf, len);
             } else {
@@ -486,7 +567,10 @@ void jsonl_serial_process(void)
  */
 static void process_line(const char *line, size_t len)
 {
-    LOG_DBG("RX: %s", line);
+    /* Signing-session lines carry the session's handle: never logged. */
+    if (!strstr(line, "\"cmd\":\"sess\"")) {
+        LOG_DBG("RX: %s", line);
+    }
 
     /* Quick validation - must start with { */
     if (len < 2 || line[0] != '{') {
@@ -1859,7 +1943,12 @@ static bool send_raw(const char *data, size_t len)
     }
 
     /* Put data in TX ring buffer */
+    k_spinlock_key_t key = k_spin_lock(&tx_lock);
+#ifdef CONFIG_HIDHOP_FIDO2_LAB
+    tx_drop_if_ended_locked();
+#endif
     uint32_t written = ring_buf_put(&tx_ring_buf, (uint8_t *)data, len);
+    k_spin_unlock(&tx_lock, key);
     if (written < len) {
         LOG_WRN("TX buffer overflow, dropped %zu bytes", len - written);
     }
@@ -1911,7 +2000,9 @@ bool jsonl_serial_send_event(const char *event_type, const char *json_data)
         return false;
     }
 
-    LOG_DBG("TX: %s", buf);
+    if (strcmp(event_type, "sess") != 0) {
+        LOG_DBG("TX: %s", buf); /* a session reply may hold its handle */
+    }
     return send_raw(buf, len);
 }
 

@@ -384,8 +384,7 @@ pub unsafe extern "C" fn hidhop_fido_phone_ctap(
 }
 
 /// One continuous-signing session message (see the authenticator's
-/// `process_session`). `dongle_unix_s` is the dongle's phone-anchored clock in
-/// Unix seconds, 0 when unknown. Returns the response length.
+/// `process_session`). Returns the response length.
 /// # Safety
 /// Only the FIDO worker may call this. `request` points to `len` readable
 /// bytes; `output` points to `cap` (>= 128) writable, non-overlapping bytes.
@@ -394,7 +393,6 @@ pub unsafe extern "C" fn hidhop_fido_session(
     request: *const u8,
     len: usize,
     now: u32,
-    dongle_unix_s: u64,
     output: *mut u8,
     cap: usize,
 ) -> usize {
@@ -410,7 +408,7 @@ pub unsafe extern "C" fn hidhop_fido_session(
         uv_available: keys.uv_available,
     };
     keys.authenticator
-        .process_session(&mut platform, request, dongle_unix_s, out)
+        .process_session(&mut platform, request, out)
 }
 
 /// A button press with no FIDO request waiting: closes any signing session.
@@ -427,9 +425,10 @@ pub unsafe extern "C" fn hidhop_fido_session_button(now: u32) {
     keys.authenticator.close_session_by_user(&mut platform);
 }
 
-/// The session's transport went away (the serial port's host dropped DTR, or
-/// the USB bus was reset, disconnected or suspended): closes any signing
-/// session, logged as closed, and forgets a pending presence record.
+/// The session's transport went away (the serial port's host dropped DTR or
+/// set a new line coding, or the USB bus was reset, disconnected or
+/// suspended): closes any signing session, logged as closed, and forgets a
+/// pending presence record.
 /// # Safety
 /// Only the FIDO worker may call this.
 #[no_mangle]

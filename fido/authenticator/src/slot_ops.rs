@@ -17,7 +17,9 @@ use crate::log::{self, LogAct};
 use crate::slots::Table;
 use crate::status::{OK, OTHER};
 use crate::store::{CAPACITY, RECORD_KEY};
-use crate::{read_record, session, Authenticator, Platform, Store, Token, LIST_NONE, SLOTS};
+use crate::{
+    read_record, session, Authenticator, Platform, SessionEnd, Store, Token, LIST_NONE, SLOTS,
+};
 use zeroize::Zeroizing;
 
 /// A key slot change.
@@ -139,7 +141,7 @@ impl Authenticator {
     /// K3 of the review: nothing a request earned under one slot survives
     /// a slot change.
     pub(crate) fn drop_carried_state<P: Platform>(&mut self, p: &mut P) {
-        self.end_session(p, 0);
+        self.end_session(p, SessionEnd::Closed);
         self.last_up = session::LastUp::none();
         self.token = Token::none();
         self.next.clear();

@@ -42,7 +42,7 @@ extern size_t hidhop_fido_cancel(uint8_t *);
 extern bool hidhop_fido_waiting(void);
 extern void hidhop_fido_reset(void);
 extern bool hidhop_fido_waiting_for_uv(void);
-extern size_t hidhop_fido_session(const uint8_t *, size_t, uint32_t, uint64_t, uint8_t *, size_t);
+extern size_t hidhop_fido_session(const uint8_t *, size_t, uint32_t, uint8_t *, size_t);
 extern void hidhop_fido_session_button(uint32_t);
 extern bool hidhop_fido_session_active(uint32_t);
 extern void hidhop_fido_session_tick(uint32_t);
@@ -837,7 +837,9 @@ void fido2_usb_status(enum usb_dc_status_code status, const uint8_t *param)
     /* With power kept (a host restart, a powered hub, a KVM switch, a
      * sleeping host), the next to talk to the stick may be someone else: the
      * signing session ends (see fido2_usb_session_end). A fast user switch
-     * on the host changes none of these, so it does not end the session. */
+     * on the host changes none of these, and the first user's program may
+     * keep the port open; the session's handle is what keeps anyone else
+     * from using it. */
     if (status == USB_DC_RESET || status == USB_DC_DISCONNECTED || status == USB_DC_SUSPEND) {
         fido2_usb_session_end();
     }
@@ -909,6 +911,17 @@ static uint32_t sess_last_activity; /* uptime of the last session message */
  * away; the worker, which alone may call into the authenticator, ends the
  * session before it serves another session message. */
 static atomic_t sess_end_pending;
+/* A reply belongs to whoever held the port when its request was queued. The
+ * port can change hands while the worker is inside a signature (up to about
+ * 170 ms with an empty pool), and the reply would then go to the next
+ * holder. So every transport end counts here (sess_ends, bumped in
+ * fido2_usb_session_end, which every end calls), the count is noted when a
+ * request is queued (sess_req_ends, written before the slot is marked
+ * queued), and a reply is dropped, not sent, if the count has moved since.
+ * Each value is one atomic word and only equality is compared, so a
+ * wrap-around is harmless. */
+static atomic_t sess_ends;
+static atomic_t sess_req_ends;
 
 void fido2_usb_set_session_listener(fido2_session_listener_t listener) { sess_listener = listener; }
 bool fido2_usb_session_active(void) { return atomic_get(&sess_live) != 0; }
@@ -919,35 +932,31 @@ bool fido2_usb_session_request(const uint8_t *req, size_t len)
     if (!atomic_cas(&sess_state, 0, 3)) { return false; }
     memcpy(sess_req, req, len);
     sess_req_len = len;
+    atomic_set(&sess_req_ends, atomic_get(&sess_ends));
     atomic_set(&sess_state, 1);
     return true;
 }
 
 void fido2_usb_session_done(void) { atomic_set(&sess_state, 0); }
 
-void fido2_usb_session_end(void) { atomic_set(&sess_end_pending, 1); }
+void fido2_usb_session_end(void)
+{
+    atomic_inc(&sess_ends);
+    atomic_set(&sess_end_pending, 1);
+}
+
+bool fido2_usb_session_reply_current(void)
+{
+    return atomic_get(&sess_ends) == atomic_get(&sess_req_ends);
+}
+
+uint32_t fido2_usb_transport_ends(void) { return (uint32_t)atomic_get(&sess_ends); }
 
 static void end_session_if_asked(void)
 {
     if (atomic_cas(&sess_end_pending, 1, 0)) {
         hidhop_fido_session_disconnect(k_uptime_get_32());
     }
-}
-
-/* The dongle's own Unix time, from the phone's anchor for this power
- * session; 0 when no phone has set the clock since power-up. */
-static uint64_t dongle_unix_s(void)
-{
-    uint64_t t = 0;
-    uint32_t now = k_uptime_get_32();
-    k_mutex_lock(&fido_log_lock, K_FOREVER);
-    if (log_ready && time_anchor_count > 0 && time_anchors[0].boot == fls_boot(&log_store)) {
-        const struct fido_time_anchor *a = &time_anchors[0];
-        uint64_t ms = (uint64_t)a->unix_s * 1000U + a->unix_ms + (uint32_t)(now - a->uptime_ms);
-        t = ms / 1000U;
-    }
-    k_mutex_unlock(&fido_log_lock);
-    return t;
 }
 
 static void serve_session(void)
@@ -961,12 +970,19 @@ static void serve_session(void)
      * before it queues anything that came after the drop, so this sees it. */
     end_session_if_asked();
     sess_last_activity = k_uptime_get_32();
-    size_t n = hidhop_fido_session(sess_req, sess_req_len, k_uptime_get_32(), dongle_unix_s(),
+    size_t n = hidhop_fido_session(sess_req, sess_req_len, k_uptime_get_32(),
                                    sess_resp, sizeof(sess_resp));
     memset(sess_req, 0, sizeof(sess_req));
     atomic_set(&sess_state, 2);
-    if (n == 0 || !sess_listener) { atomic_set(&sess_state, 0); return; }
+    /* The serial side checks again just before it sends (see sess_ends). */
+    if (n == 0 || !sess_listener || !fido2_usb_session_reply_current()) {
+        memset(sess_resp, 0, sizeof(sess_resp));
+        atomic_set(&sess_state, 0);
+        return;
+    }
     sess_listener(sess_resp, n);
+    /* The listener copied it; the reply may hold a session's handle. */
+    memset(sess_resp, 0, sizeof(sess_resp));
 }
 
 /* Precompute one signature half for the signing session, only when the

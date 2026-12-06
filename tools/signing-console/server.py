@@ -10,6 +10,12 @@ memory. A real service authenticates its users, keys sessions to them, and
 keeps the checks below.
 
 Serves the console page and a small "bank" API on http://localhost:8766.
+`localhost` can resolve to 127.0.0.1 or ::1, and a program holding the other
+address would get the console's origin, and with it the Web Serial
+permission granted to the stick. So the server holds the port on both
+loopback addresses, without sharing it, and refuses to start if either is
+taken. The page stays at localhost because a WebAuthn RP ID cannot be an IP
+address. Every request must name localhost and the port in its Host header.
 Every /api/* call except the sign-in endpoints must carry an RFC 9421
 signature made by the dongle's session key (see
 docs/continuous-signing-design.md). Each response reports the checks the
@@ -23,7 +29,10 @@ import base64
 import collections
 import hashlib
 import json
+import errno
 import os
+import socket
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,8 +48,19 @@ from fido2.webauthn import (AuthenticationResponse, PublicKeyCredentialRpEntity,
 
 PORT = 8766
 ORIGIN = f"http://localhost:{PORT}"
-TAG = b"hidhop-session-v1"
-MAX_SKEW_S = 300
+TAG = b"hidhop-session-v2"
+MAX_AGE_S = 300            # a signature is accepted at most this long after its created
+MAX_AHEAD_S = 5            # created may be ahead of this server's clock by this much at most
+PENDING_S = 120            # a started session must be signed in within this time
+IDLE_S = 600               # a session with no accepted request for this long is forgotten
+CLOCK_CHECK_S = 5          # a session's first request, the clock check, must come within this
+DRIFT_PPM = 600            # allowance for the stick's clock rate (see verify)
+# Every interval here (sign-in time, clock check, age, drift, idle, lifetime)
+# is measured on time.monotonic(), which a change to the computer's clock
+# does not move. The wall clock gives only server_time, the label the
+# challenge commits to; a signature's created is put on the monotonic clock
+# through the offset the clock check measures. The `now` arguments below
+# are monotonic seconds.
 MAX_TTL_S = 8 * 3600       # the stick's longest session; never trust a key longer
 COMPONENTS = ("@method", "@target-uri", "content-digest", "content-type")
 HERE = Path(__file__).resolve().parent
@@ -49,8 +69,9 @@ rp = Fido2Server(PublicKeyCredentialRpEntity(id="localhost", name="HID-HOP signi
                  verify_origin=lambda o: o == ORIGIN)
 lock = threading.Lock()
 creds = []                 # registered FIDO2 credentials
-pending = {}               # sid -> (state, session_pub, ttl, server_nonce)
-sessions = {}              # sid -> {sid, key, expires, last_nonce, signed}
+pending = {}               # sid -> {state, pub, ttl, nonce, server_time, started}
+sessions = {}              # sid -> {sid, key, expires, offset, clock_token, clock_at,
+                           #         last_used, last_nonce, signed}
 reg_state = {}
 ledger = {"checking": 1000, "savings": 250}
 log = collections.deque(maxlen=300)
@@ -77,6 +98,93 @@ def session_id(session_pub):
 def effective_ttl(ttl):
     """The lifetime the stick gives a session asked for `ttl` seconds."""
     return min(max(ttl, 1), MAX_TTL_S)
+
+
+def session_challenge(server_nonce, session_pub, ttl, server_time):
+    """The challenge the sign-in must carry (protocol v2): SHA-256 of the tag,
+    the nonce, the session key (x || y), ttl as 4 bytes and this server's
+    time as 8 bytes, both big-endian. The stick derives every `created` from
+    that time, so the host has no say in the session's clock."""
+    return hashlib.sha256(TAG + server_nonce + session_pub + ttl.to_bytes(4, "big")
+                          + server_time.to_bytes(8, "big")).digest()
+
+
+def forget_stale(now=None):
+    """Drop sign-ins started more than PENDING_S ago, sessions whose clock
+    check did not come in time, and sessions idle for more than IDLE_S or
+    past their lifetime. A session the stick has ended (a press, the port
+    closing, unplugging) can no longer sign a close, so the idle limit is
+    what makes the server stop trusting its key soon."""
+    now = time.monotonic() if now is None else now
+    with lock:
+        for sid in [k for k, p in pending.items() if now - p["started"] > PENDING_S]:
+            del pending[sid]
+        for sid in [k for k, s in sessions.items()
+                    if now - s["last_used"] > IDLE_S or now >= s["expires"]
+                    or (s["offset"] is None and now - s["clock_at"] > CLOCK_CHECK_S)]:
+            del sessions[sid]
+
+
+class InUse(ValueError):
+    """A session with this key is already open."""
+
+
+def start_session(pub, ttl, now=None, wall=None):
+    """Start a sign-in that opens a session for `pub`; returns (sid,
+    server_nonce, server_time, WebAuthn options). The id is the server's own,
+    from the key. The challenge commits to the ttl the page asked for, as the
+    stick computes it (the stick and this server both cap it), and to this
+    server's wall-clock time, which fixes the session's clock."""
+    now = time.monotonic() if now is None else now
+    wall = time.time() if wall is None else wall
+    sid = session_id(pub)
+    with lock:
+        if sid in sessions:
+            raise InUse("a session with this key is already open")
+    nonce, server_time = os.urandom(32), int(wall)
+    challenge = session_challenge(nonce, pub, ttl, server_time)
+    opts, state = rp.authenticate_begin(creds, user_verification="discouraged", challenge=challenge)
+    with lock:
+        pending[sid] = {"state": state, "pub": pub, "ttl": ttl, "nonce": nonce,
+                        "server_time": server_time, "started": now}
+    return sid, nonce, server_time, opts
+
+
+def activate_session(sid, response, now=None):
+    """The sign-in for a started session came back: check it within
+    PENDING_S of the start and against the challenge stored then (the FIDO2
+    library compares the client data's challenge with it, so a v1 challenge
+    or another time is refused), then trust the key. Returns the session's
+    lifetime in seconds and the token for its clock check."""
+    with lock:
+        p = pending.pop(sid, None)
+    if p is None:
+        raise ValueError("no sign-in was started for this key")
+    now = time.monotonic() if now is None else now
+    if now - p["started"] > PENDING_S:
+        raise ValueError(f"the sign-in took more than {PENDING_S} s; start again")
+    rp.authenticate_complete(p["state"], creds, response)
+    accepted = now
+    key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b"\x04" + p["pub"])
+    ttl = effective_ttl(p["ttl"])
+    # created is server_time plus the stick's uptime since ACTIVATE. How far
+    # that runs behind this server's clock depends on when the page sent
+    # ACTIVATE, which this server cannot see: measuring it from when the
+    # sign-in arrived would let a host that held the sign-in back stretch
+    # the freshness window by up to PENDING_S. So the offset is measured by
+    # a clock check: the session's first request must carry this token as
+    # its tag and arrive within CLOCK_CHECK_S of it. That signature was made
+    # after the token went out, on values the stick issued at most 5 s
+    # earlier (its ISSUED_MAX_AGE_MS), so the offset taken from it is right
+    # to within about 5 s whatever the host does.
+    token = base64.urlsafe_b64encode(os.urandom(16)).rstrip(b"=").decode()
+    with lock:
+        if sid in sessions:
+            raise InUse("a session with this key is already open")
+        sessions[sid] = {"sid": sid, "key": key, "expires": accepted + ttl,
+                         "offset": None, "clock_token": token, "clock_at": accepted,
+                         "last_used": accepted, "last_nonce": 0, "signed": 0}
+    return ttl, token
 
 
 # ---------------------------------------------------------------- RFC 8941
@@ -229,9 +337,10 @@ def signed_values(params, components, required_components):
     return int(nonce), params["created"], params["keyid"]
 
 
-def verify(handler, body):
+def verify(handler, body, now=None):
     """Returns (ok, checks, session) for a signed request."""
     checks = []
+    now = time.monotonic() if now is None else now
 
     def check(name, ok, detail=""):
         checks.append({"check": name, "ok": bool(ok), "detail": detail})
@@ -253,12 +362,57 @@ def verify(handler, body):
         s = sessions.get(keyid)
     if not check("keyid is a session a FIDO2 sign-in vouched for", s, keyid):
         return False, checks, None
-    left = s["expires"] - time.time()
+    idle = now - s["last_used"]
+    if not check("session not idle", idle <= IDLE_S, f"{int(idle)} s since its last request"):
+        with lock:
+            if sessions.get(keyid) is s:
+                del sessions[keyid]
+        return False, checks, s
+    left = s["expires"] - now
     if not check("session not expired", left > 0, f"{int(left)} s left"):
         return False, checks, s
-    skew = time.time() - created
-    if not check("created is fresh", abs(skew) <= MAX_SKEW_S, f"{skew:+.1f} s vs server clock"):
-        return False, checks, s
+    # created and expires are on the session's clock; + offset puts them on
+    # this server's (monotonic) clock. The offset comes from the session's
+    # first request, the clock check (see activate_session), and is right to
+    # within -6 to +5 s: 5 s of issued age, and up to 1 s of created being
+    # whole seconds. After that, the stick's clock may drift: three of the
+    # four boards keep time with an RC oscillator, declared to 500 ppm and
+    # not yet measured. drift is DRIFT_PPM of the time since the clock
+    # check; each limit allows for it in the direction that refuses more.
+    # While the clock keeps within DRIFT_PPM, a request is never accepted
+    # more than MAX_AGE_S + about 6 s after it was signed, nor more than
+    # about 6 s after its expires. A request that reads further ahead than
+    # the allowance, once its signature verifies, shows a clock running
+    # faster than that: the session is forgotten, so a fast clock cannot
+    # stretch the window.
+    clock_check = s["offset"] is None
+    too_far_ahead = False
+    if clock_check:
+        if not check("first request is the clock check", fields.get("tag") == s["clock_token"],
+                     "its tag must be the token from the sign-in"):
+            return False, checks, s
+        late = now - s["clock_at"]
+        if not check("clock check came back in time", late <= CLOCK_CHECK_S,
+                     f"{late:.1f} s after its token (at most {CLOCK_CHECK_S} s)"):
+            with lock:
+                if sessions.get(keyid) is s:
+                    del sessions[keyid]
+            return False, checks, s
+        offset, drift = s["clock_at"] - created, 0.0
+    else:
+        offset = s["offset"]
+        drift = DRIFT_PPM * 1e-6 * max(0.0, now - s["clock_at"])
+        age = now - (created + offset)
+        # Judged after the signature: an unsigned request must not be able
+        # to make the server forget someone's session.
+        too_far_ahead = age < -(MAX_AHEAD_S + drift)
+        if not too_far_ahead and not check("created is fresh", age <= MAX_AGE_S - drift,
+                                           f"made {age:.1f} s ago"):
+            return False, checks, s
+    if "expires" in fields:
+        left = fields["expires"] + offset - drift - now
+        if not check("expires has not passed", left > 0, f"{left:+.1f} s"):
+            return False, checks, s
     if not check("Content-Digest matches body", h.get("Content-Digest") == content_digest(body),
                  f"{len(body)} bytes"):
         return False, checks, s
@@ -274,16 +428,27 @@ def verify(handler, body):
         good = False
     if not check("signature verifies (ecdsa-p256-sha256)", good, "over method, URL, digest, type"):
         return False, checks, s
+    if too_far_ahead:
+        with lock:
+            if sessions.get(keyid) is s:
+                del sessions[keyid]
+        check("created not ahead of the server's clock", False,
+              f"{-age:+.1f} s ahead, beyond the {MAX_AHEAD_S + drift:.1f} s allowed: the "
+              f"stick's clock runs faster than {DRIFT_PPM} ppm; session forgotten")
+        return False, checks, s
     # The replay check and the update are one locked step: two copies of one
     # request sent together can't both pass, and last_nonce only ever rises
     # (a request finishing late can't lower it and reopen a replay).
     with lock:
         still_open = sessions.get(keyid) is s
         before = s["last_nonce"]
-        fresh = still_open and nonce > before
+        fresh = still_open and nonce > before and (s["offset"] is None) == clock_check
         if fresh:
+            if clock_check:
+                s["offset"] = offset
             s["last_nonce"] = nonce
             s["signed"] += 1
+            s["last_used"] = max(s["last_used"], now)
     if not check("session still open", still_open, keyid):
         return False, checks, s
     if not check("nonce increases (no replay)", fresh, f"{nonce} after {before}"):
@@ -320,7 +485,20 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return self.rfile.read(n) if n else b""
 
+    def host_ok(self):
+        """The request must name this server as localhost and its port: a
+        page reaching it under another name (a rebound DNS name, an IP
+        literal) is not the console's origin."""
+        if self.headers.get("Host") == f"localhost:{self.server.server_address[1]}":
+            return True
+        note(f"{self.command} {self.path}: refused, Host {self.headers.get('Host')!r}", "bad")
+        self.send(421, {"error": "the console answers only to its own origin"})
+        return False
+
     def do_GET(self):
+        if not self.host_ok():
+            return
+        forget_stale()
         if self.path in ("/", "/index.html"):
             page = (HERE / "index.html").read_bytes()
             self.send_response(200)
@@ -329,7 +507,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(page)
         elif self.path.startswith("/api/log"):
-            since = float(self.path.split("since=")[1]) if "since=" in self.path else 0
+            try:
+                since = float(self.path.split("since=")[1]) if "since=" in self.path else 0
+            except ValueError:
+                return self.send(400, {"error": "since must be a number"})
             self.send(200, [e for e in list(log) if e["t"] > since])
         elif self.path == "/api/status":
             self.send(200, {"credentials": len(creds), "sessions": len(sessions)})
@@ -339,7 +520,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {"error": "not found"})
 
     def do_POST(self):
+        if not self.host_ok():
+            return
         body = self.body()
+        forget_stale()
         try:
             if self.path == "/api/register/begin":
                 opts, state = rp.register_begin(
@@ -361,35 +545,31 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "session_pub is 64 bytes, ttl a 32-bit count of seconds"})
                 # The id is the server's own, from the key; any id the page
                 # sends is not used.
-                sid = session_id(pub)
-                with lock:
-                    in_use = sid in sessions
-                if in_use:
-                    return self.send(409, {"error": "a session with this key is already open"})
-                nonce = os.urandom(32)
-                # The challenge commits to the ttl the page asked for, as the
-                # stick computes it; the stick and this server both cap it.
-                challenge = hashlib.sha256(TAG + nonce + pub + ttl.to_bytes(4, "big")).digest()
-                opts, state = rp.authenticate_begin(creds, user_verification="discouraged", challenge=challenge)
-                pending[sid] = (state, pub, ttl, nonce)
-                note(f"session {sid}: challenge bound to its key (ttl {effective_ttl(ttl)} s)")
-                return self.send(200, {"options": dict(opts), "server_nonce": nonce.hex(), "sid": sid})
+                try:
+                    sid, nonce, server_time, opts = start_session(pub, ttl)
+                except InUse as e:
+                    return self.send(409, {"error": str(e)})
+                note(f"session {sid}: challenge bound to its key and time (ttl {effective_ttl(ttl)} s)")
+                return self.send(200, {"options": dict(opts), "server_nonce": nonce.hex(),
+                                       "server_time": server_time, "sid": sid})
             if self.path == "/api/session/finish":
                 req = json.loads(body)
                 sid = session_id(bytes.fromhex(req["session_pub"]))
-                state, pub, ttl, _ = pending.pop(sid)
-                rp.authenticate_complete(state, creds, AuthenticationResponse.from_dict(req["assertion"]))
-                key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b"\x04" + pub)
-                ttl = effective_ttl(ttl)
-                with lock:
-                    in_use = sid in sessions
-                    if not in_use:
-                        sessions[sid] = {"sid": sid, "key": key, "expires": time.time() + ttl,
-                                         "last_nonce": 0, "signed": 0}
-                if in_use:
-                    return self.send(409, {"error": "a session with this key is already open"})
-                note(f"session {sid}: sign-in verified; key trusted for {ttl} s", "ok")
-                return self.send(200, {"ok": True, "sid": sid, "expires_in": ttl})
+                response = AuthenticationResponse.from_dict(req["assertion"])
+                try:
+                    ttl, token = activate_session(sid, response)
+                except InUse as e:
+                    return self.send(409, {"error": str(e)})
+                note(f"session {sid}: sign-in verified; key trusted for {ttl} s once its "
+                     f"clock check arrives within {CLOCK_CHECK_S} s "
+                     f"(forgotten after {IDLE_S} s without a request)", "ok")
+                return self.send(200, {"ok": True, "sid": sid, "expires_in": ttl,
+                                       "clock_token": token})
+            if self.path == "/api/session/clock":
+                # The clock check: the session's first signed request, with
+                # the token as its tag (see activate_session). It does
+                # nothing else.
+                return self.protected(body, lambda s, b: {"clock": "set"})
             if self.path == "/api/session/close":
                 # Signed with the session's own key, so only its holder can
                 # end it.
@@ -420,14 +600,51 @@ class Handler(BaseHTTPRequestHandler):
         ms = (time.perf_counter() - t0) * 1000
         if not ok:
             failed = next(c for c in checks if not c["ok"])
-            note(f"{self.command} {self.path}: REJECTED ({failed['check']})", "bad")
+            note(f"{self.command} {self.path}: REJECTED ({failed['check']}: {failed['detail']})", "bad")
             return self.send(401, {"ok": False, "checks": checks}, ms)
         result = action(s, body)
         note(f"{self.command} {self.path}: accepted ({len(body)} B, verify {ms:.1f} ms)", "ok")
         self.send(200, {"ok": True, "checks": checks, "result": result}, ms)
 
 
+class _Loopback4(ThreadingHTTPServer):
+    # Never share the port: with address reuse, another program could hold
+    # it beside the console, or keep a wider binding the console would not
+    # notice.
+    allow_reuse_address = False
+    allow_reuse_port = False
+
+
+class _Loopback6(_Loopback4):
+    address_family = socket.AF_INET6
+
+
+def bind_loopback(port):
+    """Bind the port on 127.0.0.1 and ::1. Refuses (SystemExit) if either is
+    taken; a computer with no IPv6 loopback serves 127.0.0.1 alone, since
+    nothing can hold ::1 there either."""
+    servers = []
+    for cls, host in ((_Loopback4, "127.0.0.1"), (_Loopback6, "::1")):
+        try:
+            servers.append(cls((host, port), Handler))
+        except OSError as e:
+            if host == "::1" and e.errno in (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT):
+                continue
+            for srv in servers:
+                srv.server_close()
+            raise SystemExit(f"{host} port {port}: {e.strerror}. Refusing to start: whatever "
+                             f"holds it would receive the console's origin.") from None
+    return servers
+
+
+def serve(servers):
+    for srv in servers[1:]:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    servers[0].serve_forever()
+
+
 if __name__ == "__main__":
-    note(f"listening on {ORIGIN}")
+    servers = bind_loopback(PORT)
+    note(f"listening on {ORIGIN} (127.0.0.1 and ::1)")
     print(f"HID-HOP signing console: {ORIGIN}")
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    serve(servers)

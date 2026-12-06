@@ -273,7 +273,9 @@ so every unit of a model presents the same value
   security review (R41, 2026-12-05): the stick took the paired phone's word
   that Face ID passed. Anyone holding the stick could open the pairing window
   with the button, pair their own phone, unlock it with the Bluetooth access
-  PIN (`123456` unless changed; 3 tries per power-up) and approve
+  PIN (`123456` unless changed; 3 tries, then a 5-minute wait; the wait
+  and a wrong try are not saved to flash, so unplugging the stick normally
+  starts the count over) and approve
   verification themselves, never meeting the security-key PIN and its 8-try
   limit. The firmware no longer handles the phone's verification commands
   (0xDC-0xDE answer as unknown commands) and never offers `uv`. It returns
@@ -282,14 +284,22 @@ so every unit of a model presents the same value
   behind Face ID, that the stick checks.
 - **Continuous signing sessions sign whatever is asked of them over the
   serial port** until they close (time limit, button press, the port
-  closing, a USB reset, disconnect or suspend, unplug). The session belongs
-  to the serial port, not to the page: whatever holds the port can use it.
-  They sign only requests to one origin, which must belong to the site whose
-  credential was touched. Without a phone, a session's clock is the host's
-  word at its first request, and anything that opens the port within 20 ms
-  after its holder lets go inherits the session
+  closing or reopening at a different rate, a USB reset, disconnect or
+  suspend, unplug, a message without the session's handle). Every message
+  must carry the session's handle, made from a secret the page sent when
+  the session opened and a half from the stick, so a later holder of the
+  port can end the session but not use it. A program that sees both sides
+  of the port while the page has it can make the handle, and when the port
+  changes hands inside one 20 ms check a reply can reach the next holder.
+  Sessions sign only requests to one origin, which must belong to the site
+  whose credential was touched. A session's clock is the server's time from
+  the sign-in plus the stick's uptime, so the host cannot choose `created`
+  (by waiting before it asks for a signature it can only make `created` up
+  to 5 seconds older); with the reference verifiers' clock check, a signature is accepted at
+  most about 5 minutes and 6 seconds after it was made, while the stick's
+  clock keeps within the accuracy the verifiers allow
   (docs/continuous-signing-design.md, section 7). This behaviour, from
-  2026-12-05, has not yet been seen working on a stick.
+  2026-12-05 and 2026-12-06, has not yet been seen working on a stick.
 - Unaudited. Register it as a second key next to one you trust, never alone.
 
 ## Testing

@@ -251,6 +251,13 @@ pub struct MockPlatform {
     /// Every call returns the same bytes (a generator stuck while reporting
     /// success).
     pub repeat_random: bool,
+    /// Calls cycle through this many distinct outputs (a generator stuck in
+    /// a loop while reporting success).
+    pub cycle_random: Option<u64>,
+    /// Calls made since `cycle_random` was set.
+    pub cycle_calls: u64,
+    /// Every call fills its buffer with this one byte.
+    pub constant_random: Option<u8>,
     /// Root saves fail.
     pub fail_save: bool,
     /// What the build presents; a release build's by default.
@@ -297,8 +304,17 @@ impl Platform for MockPlatform {
         if self.fail_random {
             return false;
         }
+        if let Some(b) = self.constant_random {
+            out.fill(b);
+            return true;
+        }
         if self.repeat_random {
             self.rng = 0x0bad_5eed_0bad_5eed;
+        }
+        if let Some(period) = self.cycle_random {
+            let step = self.cycle_calls % period + 1;
+            self.cycle_calls += 1;
+            self.rng = 0x0bad_5eed_0bad_5eed ^ step.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         }
         for byte in out {
             self.rng ^= self.rng << 13;
@@ -476,6 +492,9 @@ impl Sim {
                 budget,
                 fail_random: false,
                 repeat_random: false,
+                cycle_random: None,
+                constant_random: None,
+                cycle_calls: 0,
                 fail_save: false,
                 aaguid: aaguid::HIDHOP,
                 log: vec![],
