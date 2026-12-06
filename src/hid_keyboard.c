@@ -1,5 +1,10 @@
 /*
- * Brewer BLE HID Bridge - USB HID Keyboard Implementation
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - USB HID Keyboard Implementation
  *
  * Implements USB HID keyboard functionality using Zephyr's USB subsystem.
  */
@@ -10,6 +15,7 @@
 #include <zephyr/usb/class/usb_hid.h>
 
 #include "hid_keyboard.h"
+#include "protocol.h"   /* MOD_* flags, host_os_t */
 
 LOG_MODULE_REGISTER(hid_keyboard, LOG_LEVEL_INF);
 
@@ -74,6 +80,10 @@ static struct keyboard_report report;
 static K_SEM_DEFINE(hid_sem, 1, 1);
 static bool initialized = false;
 
+/* LED state from host (NumLock, CapsLock, ScrollLock, Compose, Kana) */
+static uint8_t keyboard_led_state = 0;
+static bool led_state_changed = false;
+
 /* Timing constants */
 #define KEY_PRESS_DELAY_MS   10
 #define KEY_RELEASE_DELAY_MS 10
@@ -85,8 +95,117 @@ static void hid_int_in_ready_cb(const struct device *dev)
     k_sem_give(&hid_sem);
 }
 
+/**
+ * Callback for SET_REPORT from host (LED state updates)
+ * LED bits: 0=NumLock, 1=CapsLock, 2=ScrollLock, 3=Compose, 4=Kana
+ *
+ * Note: When using Report IDs, the first byte is the report ID.
+ * Our keyboard uses Report ID 1, so LED data is at offset 1.
+ */
+static int hid_set_report_cb(const struct device *dev,
+                              struct usb_setup_packet *setup,
+                              int32_t *len, uint8_t **data)
+{
+    ARG_UNUSED(dev);
+
+    LOG_INF("SET_REPORT cb: len=%d, wValue=0x%04x, wIndex=0x%04x",
+            *len, setup->wValue, setup->wIndex);
+
+    if (*len > 0 && *data != NULL) {
+        /* Log raw data for debugging */
+        LOG_HEXDUMP_INF(*data, *len, "SET_REPORT data");
+
+        /*
+         * Report format with Report ID:
+         * Byte 0: Report ID (0x01)
+         * Byte 1: LED state bitmask
+         *
+         * Without Report ID (len=1), data[0] is LED state directly.
+         */
+        uint8_t new_state;
+        if (*len >= 2) {
+            /* Has report ID prefix */
+            new_state = (*data)[1];
+        } else {
+            /* No report ID, LED state is first byte */
+            new_state = (*data)[0];
+        }
+
+        if (new_state != keyboard_led_state) {
+            keyboard_led_state = new_state;
+            led_state_changed = true;
+            LOG_INF("LED state changed: Num=%d Caps=%d Scroll=%d",
+                    (keyboard_led_state >> 0) & 0x01,
+                    (keyboard_led_state >> 1) & 0x01,
+                    (keyboard_led_state >> 2) & 0x01);
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * Callback for interrupt OUT endpoint (LED state via interrupt pipe)
+ * Some hosts send LED state via interrupt OUT instead of SET_REPORT.
+ */
+static void hid_int_out_ready_cb(const struct device *dev)
+{
+    uint8_t report_buf[8];
+    uint32_t read_len;
+    int ret;
+
+    ret = hid_int_ep_read(dev, report_buf, sizeof(report_buf), &read_len);
+    if (ret < 0) {
+        LOG_ERR("INT OUT read failed: %d", ret);
+        return;
+    }
+
+    LOG_INF("INT OUT report: len=%u", read_len);
+    LOG_HEXDUMP_INF(report_buf, read_len, "INT OUT data");
+
+    if (read_len > 0) {
+        /*
+         * Report format depends on whether Report ID is used:
+         * - With Report ID: byte 0 = Report ID, byte 1 = LED state
+         * - Without Report ID: byte 0 = LED state
+         */
+        uint8_t new_state;
+        if (read_len >= 2 && report_buf[0] == 0x01) {
+            /* Has report ID prefix */
+            new_state = report_buf[1];
+        } else {
+            /* No report ID */
+            new_state = report_buf[0];
+        }
+
+        if (new_state != keyboard_led_state) {
+            keyboard_led_state = new_state;
+            led_state_changed = true;
+            LOG_INF("LED state changed (INT OUT): Num=%d Caps=%d Scroll=%d",
+                    (keyboard_led_state >> 0) & 0x01,
+                    (keyboard_led_state >> 1) & 0x01,
+                    (keyboard_led_state >> 2) & 0x01);
+        }
+    }
+}
+
+/**
+ * Callback for protocol change (boot protocol <-> report protocol)
+ * Boot protocol (protocol=0) is simpler and guarantees LED state delivery
+ * Report protocol (protocol=1) is the default with full HID capabilities
+ */
+static void hid_protocol_change_cb(const struct device *dev, uint8_t protocol)
+{
+    ARG_UNUSED(dev);
+    LOG_INF("HID protocol changed to: %s (%u)",
+            protocol == 0 ? "BOOT" : "REPORT", protocol);
+}
+
 static const struct hid_ops keyboard_ops = {
     .int_in_ready = hid_int_in_ready_cb,
+    .int_out_ready = hid_int_out_ready_cb,
+    .set_report = hid_set_report_cb,
+    .protocol_change = hid_protocol_change_cb,
 };
 
 /**
@@ -428,4 +547,195 @@ bool hid_keyboard_tap(uint8_t keycode, uint8_t modifiers)
     }
     k_sleep(K_MSEC(KEY_PRESS_DELAY_MS));
     return hid_keyboard_release_all();
+}
+
+/* ===========================================================================
+ * Unicode injection (CMD_KEYBOARD_UNICODE)
+ *
+ * Emits the host OS's native Unicode-entry keystrokes. The hard parts the app
+ * can't do well live here: holding a modifier continuously across multiple key
+ * taps, and splitting supplementary-plane code points into a UTF-16 surrogate
+ * pair for macOS. Best-effort: requires an active Unicode input method on the
+ * host (see host_os_t docs). Will not work in a bare terminal.
+ * ===========================================================================
+ */
+
+/* US-layout HID keycode for a hex nibble 0..15. */
+static uint8_t hex_nibble_keycode(uint8_t nib)
+{
+    static const uint8_t digit_kc[10] = {
+        0x27, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26 /* 0-9 */
+    };
+    static const uint8_t alpha_kc[6] = {
+        0x04, 0x05, 0x06, 0x07, 0x08, 0x09 /* a-f */
+    };
+    nib &= 0x0F;
+    return (nib < 10) ? digit_kc[nib] : alpha_kc[nib - 10];
+}
+
+/* Tap a key while whatever is in report.modifiers stays held down. */
+static bool tap_with_held_modifiers(uint8_t keycode)
+{
+    report.keys[0] = keycode;
+    if (!send_report()) {
+        return false;
+    }
+    k_sleep(K_MSEC(KEY_PRESS_DELAY_MS));
+    report.keys[0] = 0;
+    if (!send_report()) {
+        return false;
+    }
+    k_sleep(K_MSEC(KEY_RELEASE_DELAY_MS));
+    return true;
+}
+
+/* Hex digits needed to represent cp (1..6), no leading zeros. */
+static uint8_t hex_width(uint32_t cp)
+{
+    uint8_t w = 1;
+    while (cp >> (4 * w)) {
+        w++;
+    }
+    return w;
+}
+
+/* Linux/IBus: Ctrl+Shift+U, release, hex digits, Space to commit. */
+static bool unicode_linux(uint32_t cp)
+{
+    if (!hid_keyboard_tap(0x18, MOD_LEFT_CTRL | MOD_LEFT_SHIFT)) {  /* U */
+        return false;
+    }
+    k_sleep(K_MSEC(KEY_PRESS_DELAY_MS));
+    for (int i = hex_width(cp) - 1; i >= 0; i--) {
+        if (!hid_keyboard_tap(hex_nibble_keycode((cp >> (4 * i)) & 0xF), MOD_NONE)) {
+            return false;
+        }
+    }
+    return hid_keyboard_tap(0x2C, MOD_NONE);  /* Space commits */
+}
+
+/* macOS: one UTF-16 code unit as exactly 4 hex digits, Option already held. */
+static bool unicode_macos_unit(uint16_t unit)
+{
+    for (int i = 3; i >= 0; i--) {
+        if (!tap_with_held_modifiers(hex_nibble_keycode((unit >> (4 * i)) & 0xF))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* macOS Unicode Hex Input: Option held throughout; supplementary-plane code
+ * points are entered as a UTF-16 surrogate pair (two 4-digit groups). */
+static bool unicode_macos(uint32_t cp)
+{
+    bool ok;
+    memset(&report.keys, 0, sizeof(report.keys));
+    report.modifiers = MOD_LEFT_ALT;  /* hold Option for the whole sequence */
+
+    if (cp <= 0xFFFF) {
+        ok = unicode_macos_unit((uint16_t)cp);
+    } else {
+        uint32_t v = cp - 0x10000;
+        ok = unicode_macos_unit(0xD800 + (uint16_t)(v >> 10)) &&
+             unicode_macos_unit(0xDC00 + (uint16_t)(v & 0x3FF));
+    }
+
+    report.modifiers = 0;             /* release Option */
+    report.keys[0] = 0;
+    return send_report() && ok;
+}
+
+/* Windows hex input / WinCompose: Alt held, Keypad-+, hex digits, release Alt. */
+static bool unicode_windows(uint32_t cp)
+{
+    memset(&report.keys, 0, sizeof(report.keys));
+    report.modifiers = MOD_LEFT_ALT;
+
+    bool ok = tap_with_held_modifiers(0x57);  /* Keypad + */
+    for (int i = hex_width(cp) - 1; ok && i >= 0; i--) {
+        ok = tap_with_held_modifiers(hex_nibble_keycode((cp >> (4 * i)) & 0xF));
+    }
+
+    report.modifiers = 0;             /* release Alt commits the character */
+    report.keys[0] = 0;
+    return send_report() && ok;
+}
+
+bool hid_keyboard_send_unicode(uint8_t os_mode, const uint32_t *codepoints, uint8_t count)
+{
+    if (!initialized || codepoints == NULL || count == 0) {
+        return false;
+    }
+
+    for (uint8_t i = 0; i < count; i++) {
+        uint32_t cp = codepoints[i];
+        bool ok;
+
+        switch (os_mode) {
+        case HOST_OS_LINUX_IBUS:  ok = unicode_linux(cp);   break;
+        case HOST_OS_MACOS_HEX:   ok = unicode_macos(cp);   break;
+        case HOST_OS_WINDOWS_HEX: ok = unicode_windows(cp); break;
+        default:
+            LOG_WRN("Unicode: unknown os_mode %u", os_mode);
+            return false;
+        }
+
+        if (!ok) {
+            LOG_ERR("Unicode: failed to inject U+%04X (os_mode %u)", cp, os_mode);
+            return false;
+        }
+        /* let the host commit each code point before the next in a sequence */
+        k_sleep(K_MSEC(KEY_RELEASE_DELAY_MS));
+    }
+    return true;
+}
+
+/**
+ * Get current keyboard LED state from host
+ * @return LED state bitmask:
+ *         Bit 0: NumLock
+ *         Bit 1: CapsLock
+ *         Bit 2: ScrollLock
+ *         Bit 3: Compose
+ *         Bit 4: Kana
+ */
+uint8_t hid_keyboard_get_led_state(void)
+{
+    return keyboard_led_state;
+}
+
+/**
+ * Check if NumLock is active
+ */
+bool hid_keyboard_numlock_on(void)
+{
+    return (keyboard_led_state & 0x01) != 0;
+}
+
+/**
+ * Check if CapsLock is active
+ */
+bool hid_keyboard_capslock_on(void)
+{
+    return (keyboard_led_state & 0x02) != 0;
+}
+
+/**
+ * Check if ScrollLock is active
+ */
+bool hid_keyboard_scrolllock_on(void)
+{
+    return (keyboard_led_state & 0x04) != 0;
+}
+
+/**
+ * Check and clear LED state changed flag
+ * @return true if LED state changed since last check
+ */
+bool hid_keyboard_led_state_changed(void)
+{
+    bool changed = led_state_changed;
+    led_state_changed = false;
+    return changed;
 }

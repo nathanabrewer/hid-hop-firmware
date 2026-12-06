@@ -1,5 +1,10 @@
 /*
- * Brewer BLE HID Bridge - USB HID Consumer Control Implementation
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - USB HID Consumer Control Implementation
  *
  * Implements USB HID consumer control (media keys) functionality.
  */

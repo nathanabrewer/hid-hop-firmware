@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
 #
 # UF2 flash script for XIAO nRF52840
 # Builds, converts to UF2, and flashes via USB mass storage

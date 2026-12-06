@@ -1,0 +1,14 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+
+identifier: hidhop_stick_a
+name: HID-HOP Stick A
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+  - gnuarmemb
+supported:
+  - gpio
+  - i2c
+  - usb_device

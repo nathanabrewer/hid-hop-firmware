@@ -1,5 +1,10 @@
 /*
- * Brewer BLE HID Bridge - USB HID Mouse
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - USB HID Mouse
  */
 
 #ifndef HID_MOUSE_H

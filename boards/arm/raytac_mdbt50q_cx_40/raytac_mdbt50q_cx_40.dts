@@ -1,3 +1,8 @@
+/*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /dts-v1/;
 #include <nordic/nrf52840_qiaa.dtsi>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
@@ -34,8 +39,10 @@
 
 	buttons {
 		compatible = "gpio-keys";
+		/* The dongle's only button is on P1.06, active low (confirmed on
+		 * hardware by pin scan). P0.18 is unconnected on this board. */
 		button0: button_0 {
-			gpios = <&gpio0 18 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			gpios = <&gpio1 6 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "User button";
 			zephyr,code = <INPUT_KEY_0>;
 		};
@@ -62,10 +69,12 @@
 			label = "config";
 			reg = <0x000e0000 0x00001000>;
 		};
-		/* NVS for BLE bonding, settings, etc. */
+		/* NVS for BLE bonding, logging, etc. */
+		/* Must end below 0xf4000: this dongle's bootloader starts there
+		 * (UICR NRFFW[0] = 0xf4000, MBR params at 0xfe000). */
 		storage_partition: partition@e1000 {
 			label = "storage";
-			reg = <0x000e1000 0x0001f000>;
+			reg = <0x000e1000 0x00013000>;
 		};
 	};
 };

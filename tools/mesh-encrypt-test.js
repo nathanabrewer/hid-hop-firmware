@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 The HID-HOP authors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * HID-HOP Mesh Encryption Test
  * Tests PIN auth + key exchange + encrypted messaging

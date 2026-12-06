@@ -1,6 +1,8 @@
 #!/bin/bash
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
 #
-# Build script for Brewer BLE HID Bridge firmware
+# Build script for HID-HOP firmware
 #
 
 set -e
@@ -79,7 +81,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo -e "${GREEN}======================================${NC}"
-echo -e "${GREEN}Brewer BLE HID Bridge - Build${NC}"
+echo -e "${GREEN}HID-HOP - Build${NC}"
 echo -e "${GREEN}======================================${NC}"
 echo ""
 echo -e "Board:      ${YELLOW}${BOARD}${NC}"
@@ -103,7 +105,7 @@ if [ "$USE_DOCKER" = true ]; then
     fi
 
     # Build Docker image if needed
-    IMAGE_NAME="brewer-hid-bridge-builder"
+    IMAGE_NAME="hid-hop-builder"
 
     DOCKER_BUILD_ARGS=""
     if [ "$REBUILD_DOCKER" = true ]; then

@@ -1,0 +1,29 @@
+# DEV-CONFIG-01: the 128-byte configuration zone for the ATECC608B on Stick A board 01,
+# as it must read back just BEFORE Lock(config). TEST CHIP ONLY: not the product
+# configuration. Design: DEV-CONFIG-01.md. Review: docs/reviews/dev-config-01-review-2026-11-30.md.
+#
+# REVISED 2026-11-30 after that review: byte 30 (slot 5 SlotConfig low byte) 90 -> 9F.
+#
+# Layout: 16 bytes per line, offsets 0x00, 0x10, ... 0x70. Lines starting with '#' are comments.
+#   LockValue (86) = 55 and LockConfig (87) = 55, SlotLocked (88-89) = FF FF.
+#
+# Bytes 0-15 (xx) are the chip's own factory bytes: its serial number, revision and I2C
+# settings. They cannot be written and differ from chip to chip, so they are not kept in
+# the repository. scripts/gen_se_prov_image.py fills them in from the chip file named at
+# build time (-DHIDHOP_SE_PROV_CHIP, format in chip.example.txt), and the provisioning tool
+# still reads them from the chip and stops on any difference.
+#
+# Because the serial number is part of the zone, the CRC-16 that the Lock command carries
+# and the SHA-256 of the zone are different for every chip. The generator computes both
+# and refuses to continue unless they equal the reviewed values recorded in the chip file.
+#
+# Bytes 84-87 (00 00 55 55) are never sent with Write. Bytes 52-67 are the factory counter
+# encoding for zero and are written back unchanged.
+xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx
+C0 00 91 00 81 20 82 20 84 20 A5 20 BF 44 9F 8F
+8F 0F 8F 0F 0F 0F 0F 4A 8F 8F 8F 0F 0F 0F 0F 0F
+85 20 0F 8F FF FF FF FF 00 00 00 00 FF FF FF FF
+00 00 00 00 00 86 00 00 00 69 76 00 00 00 00 00
+00 00 00 00 00 00 55 55 FF FF 0E 65 00 00 00 00
+33 00 73 00 73 00 F3 04 5C 00 9C 04 7C 00 3C 00
+1C 00 1C 00 5C 00 1A 00 30 00 3E 00 73 10 1C 00

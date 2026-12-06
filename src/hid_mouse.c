@@ -1,5 +1,10 @@
 /*
- * Brewer BLE HID Bridge - USB HID Mouse Implementation
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - USB HID Mouse Implementation
  *
  * Implements USB HID mouse functionality using Zephyr's USB subsystem.
  */
@@ -11,7 +16,7 @@
 
 #include "hid_mouse.h"
 
-LOG_MODULE_REGISTER(hid_mouse, LOG_LEVEL_DBG);
+LOG_MODULE_REGISTER(hid_mouse, LOG_LEVEL_INF);
 
 /* USB HID Mouse Report Descriptor */
 static const uint8_t mouse_report_desc[] = {

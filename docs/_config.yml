@@ -1,0 +1,14 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# GitHub Pages builds hidhop.dftz.org from this folder. The firmware's own
+# notes (designs, plans, status, secure element files) live here too: they
+# are for readers of the repository, not pages of the site. Excluding them
+# by pattern keeps any note added later off the site as well; the site
+# itself has no Markdown pages. CNAME stays listed because a site's own
+# exclude list replaces the Pages default, which excludes it.
+exclude:
+  - "CNAME"
+  - "*.md"
+  - "**/*.md"
+  - "secure-element/"

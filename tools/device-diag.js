@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 The HID-HOP authors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * HID-HOP Device Diagnostics
  * Comprehensive mesh diagnostic - tests all devices simultaneously

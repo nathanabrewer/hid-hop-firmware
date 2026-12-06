@@ -1,0 +1,39 @@
+/*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* HID-HOP Stick A pin control. Secure element (ATECC608B) bus on P0.26/P0.04. */
+&pinctrl {
+	i2c0_default: i2c0_default {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
+				<NRF_PSEL(TWIM_SCL, 0, 4)>;
+		};
+	};
+
+	i2c0_sleep: i2c0_sleep {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 0, 26)>,
+				<NRF_PSEL(TWIM_SCL, 0, 4)>;
+			low-power-enable;
+		};
+	};
+
+	/* Both LEDs are wired cathode-to-pin, so the outputs are inverted. */
+	pwm0_default: pwm0_default {
+		group1 {
+			psels = <NRF_PSEL(PWM_OUT0, 0, 6)>,
+				<NRF_PSEL(PWM_OUT1, 0, 8)>;
+			nordic,invert;
+		};
+	};
+
+	pwm0_sleep: pwm0_sleep {
+		group1 {
+			psels = <NRF_PSEL(PWM_OUT0, 0, 6)>,
+				<NRF_PSEL(PWM_OUT1, 0, 8)>;
+			low-power-enable;
+		};
+	};
+};

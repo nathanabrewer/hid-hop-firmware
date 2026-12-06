@@ -1,6 +1,8 @@
 #!/bin/bash
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
 #
-# Serial monitor for Brewer BLE HID Bridge firmware
+# Serial monitor for HID-HOP firmware
 # Shows debug output from the device
 #
 
@@ -95,7 +97,7 @@ if [ -z "$PORT" ]; then
 fi
 
 echo -e "${GREEN}======================================${NC}"
-echo -e "${GREEN}Brewer BLE HID Bridge - Serial Monitor${NC}"
+echo -e "${GREEN}HID-HOP - Serial Monitor${NC}"
 echo -e "${GREEN}======================================${NC}"
 echo ""
 echo -e "Port: ${YELLOW}${PORT}${NC}"

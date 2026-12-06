@@ -1,0 +1,21 @@
+/*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - devicetree overlay for the signed USB update build.
+ *
+ * Same USB serial node as app.overlay, without the settings-partition
+ * choice. In this build the flash layout comes from the Partition Manager,
+ * and a devicetree partition chosen here would make the settings backend
+ * open a devicetree partition index, which the Partition Manager's flash
+ * map numbers differently: it could land on another partition. With no
+ * choice made, the backend asks for "storage_partition", which the
+ * Partition Manager maps to settings_storage.
+ */
+&zephyr_udc0 {
+    cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};

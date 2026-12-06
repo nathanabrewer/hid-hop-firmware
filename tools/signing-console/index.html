@@ -1,0 +1,528 @@
+<!doctype html>
+<!-- Copyright 2026 The HID-HOP authors
+     SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>HID-HOP signing console</title>
+<style>
+  .viz-root, :root {
+    --surface-0:#121211; --surface-1:#1a1a19; --surface-2:#232321; --line:#33332f;
+    --text-primary:#f0efec; --text-secondary:#c3c2b7; --text-muted:#8f8e85;
+    --good:#4cc38a; --bad:#ef6b6b; --accent:#9085e9;
+    /* validated categorical slots 1-5 (dark): digest, begin, data, sign, server */
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--surface-0); color:var(--text-primary); font:15px/1.5 -apple-system, system-ui, sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:26px 20px 80px; }
+  h1 { font-size:24px; margin:0; } .sub { color:var(--text-secondary); margin:4px 0 20px; }
+  .grid { display:grid; grid-template-columns: 380px 1fr; gap:16px; align-items:start; }
+  .card { background:var(--surface-1); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.06em; }
+  button { background:var(--accent); color:#141220; border:0; border-radius:8px; padding:8px 13px; font-weight:600; font-size:14px; cursor:pointer; margin:3px 6px 3px 0; }
+  button.ghost { background:transparent; color:var(--text-primary); border:1px solid var(--line); }
+  button.warn { background:transparent; color:var(--bad); border:1px solid #5a2f2f; }
+  button:disabled { opacity:.4; cursor:default; }
+  input, select, textarea { background:var(--surface-2); color:var(--text-primary); border:1px solid var(--line); border-radius:7px; padding:6px 8px; font:13px ui-monospace, Menlo, monospace; }
+  textarea { width:100%; min-height:70px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .kv { display:grid; grid-template-columns:120px 1fr; gap:2px 10px; font-size:13px; }
+  .kv span:nth-child(odd) { color:var(--text-muted); }
+  .mono { font:12.5px/1.45 ui-monospace, Menlo, monospace; white-space:pre-wrap; word-break:break-all; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:600; }
+  .ok { color:var(--good); } .no { color:var(--bad); } .muted { color:var(--text-muted); }
+  .pill.ok { background:#163526; } .pill.no { background:#3b1c1c; }
+  .exch { border-top:1px solid var(--line); padding:12px 0 4px; }
+  .exch:first-child { border-top:0; padding-top:0; }
+  details summary { cursor:pointer; color:var(--text-secondary); font-size:13px; margin-top:4px; }
+  .checks div { font-size:13px; }
+  .timing { display:flex; height:14px; border-radius:4px; overflow:hidden; gap:2px; margin:6px 0 2px; background:var(--surface-1); }
+  .timing div { height:100%; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:var(--text-secondary); margin:4px 0 8px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--text-muted); font-weight:500; }
+  #tip { position:fixed; pointer-events:none; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:12.5px; display:none; z-index:9; }
+  .log div { font:12px ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<main class="viz-root">
+  <h1>HID-HOP signing console</h1>
+  <p class="sub">A web app whose every API call is signed by the dongle. One FIDO2 sign-in opens the session; after that the dongle signs each request with its own nonce and clock (RFC 9421), and the local API service checks it.</p>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>1 · Dongle</h2>
+        <div class="row"><button id="bConnect">Connect dongle (Web Serial)</button></div>
+        <div class="kv"><span>serial</span><span id="serialState" class="muted">not connected</span></div>
+        <p class="muted" style="font-size:12.5px;margin:8px 0 0">Pick the HID-HOP serial port (usbmodem…). The same dongle answers WebAuthn over USB at the same time.</p>
+      </div>
+
+      <div class="card">
+        <h2>2 · Sign in &amp; open session</h2>
+        <div class="row"><button id="bRegister" class="ghost">Register passkey (once)</button></div>
+        <div class="row">
+          <button id="bOpen">Sign in → open session</button>
+          <select id="ttl"><option value="300">5 min</option><option value="900" selected>15 min</option><option value="3600">1 h</option></select>
+        </div>
+        <div class="kv" style="margin-top:6px">
+          <span>session</span><span id="sid" class="muted">none</span>
+          <span>origin</span><span id="sOrigin" class="muted">—</span>
+          <span>expires in</span><span id="sLeft" class="muted">—</span>
+          <span>signed</span><span id="sCount" class="muted">0</span>
+        </div>
+        <div class="row" style="margin-top:8px"><button id="bClose" class="ghost">Close session</button></div>
+        <p class="muted" style="font-size:12.5px;margin:6px 0 0">One button press. The challenge commits to a key the dongle just made, so the sign-in vouches for it.</p>
+      </div>
+
+      <div class="card">
+        <h2>3 · Requests</h2>
+        <div class="row"><button data-req="balance">GET /api/balance</button></div>
+        <div class="row">
+          <button data-req="transfer">POST /api/transfer</button>
+          <input id="amt" type="number" value="25" style="width:80px"> <span class="muted">checking → savings</span>
+        </div>
+        <div class="row"><button data-req="echo">POST /api/echo</button>
+          <select id="echoSize"><option value="64">64 B</option><option value="1024">1 KB</option><option value="65536">64 KB</option><option value="1048576">1 MB</option><option value="custom">custom JSON ↓</option></select></div>
+        <textarea id="custom">{"memo": "hello from the browser", "items": [1, 2, 3]}</textarea>
+      </div>
+
+      <div class="card">
+        <h2>4 · Attacks</h2>
+        <div class="row"><button class="warn" data-atk="tamper">Edit body in transit</button><button class="warn" data-atk="tamper2">Edit body + recompute digest</button></div>
+        <div class="row"><button class="warn" data-atk="replay">Replay last request</button><button class="warn" data-atk="unsigned">Send unsigned</button></div>
+        <div class="row"><button class="warn" data-atk="nonce">Page picks its own nonce</button><button class="warn" data-atk="afterclose">Sign after close</button></div>
+      </div>
+
+      <div class="card">
+        <h2>Server log</h2>
+        <div id="srvlog" class="log" style="max-height:260px;overflow:auto"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>5 · Latency</h2>
+        <div class="row">
+          <button id="bBench">Run benchmark</button>
+          <span class="muted">requests per size</span><input id="benchN" type="number" value="10" min="3" max="100" style="width:64px">
+          <span id="benchState" class="muted"></span>
+        </div>
+        <div class="legend" id="legend"></div>
+        <svg id="chart" width="100%" height="10" role="img" aria-label="Median signing latency by stage and payload size"></svg>
+        <table id="benchTable" style="margin-top:10px"></table>
+        <p class="muted" style="font-size:12.5px;margin:8px 0 0">Stages: <b>digest</b> = SHA-256 of the body in the browser · <b>begin</b> = ask the dongle for a nonce + time (only when none was pre-issued) · <b>sign</b> = one round trip: the signature base to the dongle, its ECDSA P-256 signature (finished from a precomputed half) and the next nonce back · <b>server</b> = HTTP round trip incl. verification. The dongle signs the digest, not the body, so its stages don't grow with payload size.</p>
+      </div>
+
+      <div class="card">
+        <h2>Exchanges</h2>
+        <div id="exchanges"><p class="muted">Requests you send appear here: request headers, the exact text the dongle signed, the response, and each server check.</p></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="tip"></div>
+
+<script>
+// ---------- helpers
+const $ = id => document.getElementById(id);
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const unhex = s => Uint8Array.from(s.match(/../g) || [], h => parseInt(h, 16));
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const ms = x => x < 10 ? x.toFixed(1) : Math.round(x).toString();
+const sleep = t => new Promise(r => setTimeout(r, t));
+const ERR = {1:'invalid', 2:'no session', 3:'not authorized', 4:'expired', 5:'parameters mismatch', 6:'too long', 7:'clock', 8:'random', 9:'log', 10:'issued values too old'};
+const STALE = 10;     // the dongle signs issued values only within 30 s of issuing them
+// Categorical slots 1-4 in fixed order (validated, dark): digest, begin, sign, server.
+const STAGES = [['digest','--s1'], ['begin','--s2'], ['sign','--s3'], ['server','--s4']];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// ---------- dongle over Web Serial (JSONL "sess" messages)
+class Dongle {
+  constructor() { this.chain = Promise.resolve(); this.waiter = null; this.buf = ''; }
+  async connect() {
+    this.port = await navigator.serial.requestPort();
+    await this.port.open({ baudRate: 115200 });
+    // The dongle only talks to a host that asserts DTR (as a terminal does);
+    // Web Serial doesn't by default.
+    await this.port.setSignals({ dataTerminalReady: true, requestToSend: true });
+    this.writer = this.port.writable.getWriter();
+    this.read();
+  }
+  async read() {
+    const reader = this.port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      this.buf += value;
+      let i;
+      while ((i = this.buf.indexOf('\n')) >= 0) {
+        const line = this.buf.slice(0, i).trim(); this.buf = this.buf.slice(i + 1);
+        let ev; try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.event === 'sess' && this.waiter) { const w = this.waiter; this.waiter = null; w(ev); }
+      }
+    }
+  }
+  // One session message -> [status, body]. Lines are <= 256 chars, so a long
+  // message spans lines ("start":1 first, "more":1 until the last).
+  call(op, body = new Uint8Array()) {
+    const run = async () => {
+      const msg = new Uint8Array(1 + body.length); msg[0] = op; msg.set(body, 1);
+      const enc = new TextEncoder(), lines = [];
+      for (let i = 0; i < msg.length; i += 100) {
+        const o = { cmd: 'sess', h: hex(msg.slice(i, i + 100)) };
+        if (i === 0) o.start = 1;
+        if (i + 100 < msg.length) o.more = 1;
+        lines.push(JSON.stringify(o) + '\n');
+      }
+      const reply = new Promise((res, rej) => {
+        this.waiter = res;
+        // On timeout, drop the waiter so a late reply can't answer the next call.
+        setTimeout(() => { if (this.waiter === res) this.waiter = null; rej(new Error('dongle timeout')); }, 5000);
+      });
+      // One write: the dongle's serial buffer takes a whole message (2 KB).
+      await this.writer.write(enc.encode(lines.join('')));
+      const ev = await reply;
+      if (ev.error) throw new Error('dongle: ' + ev.error);
+      const r = unhex(ev.h);
+      return [r[0], r.slice(1)];
+    };
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => {});
+    return p;
+  }
+}
+const dongle = new Dongle();
+let session = null;   // {sid, origin, expires, signed}
+let issued = null;    // nonce + created the dongle pre-issued for the next request
+let last = null;      // last signed request (for replay)
+
+$('bConnect').onclick = async () => {
+  try {
+    await dongle.connect();
+    $('serialState').textContent = 'connected'; $('serialState').className = 'ok';
+    const [st, r] = await dongle.call(0x07);
+    if (st === 0 && r[0]) $('sid').textContent = '(a session from before is open on the dongle)';
+  } catch (e) { $('serialState').textContent = e.message; $('serialState').className = 'no'; }
+};
+
+// ---------- sign-in that opens a session
+$('bRegister').onclick = async () => {
+  try {
+    const opts = await (await fetch('/api/register/begin', { method: 'POST' })).json();
+    const cred = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(opts.publicKey) });
+    const r = await (await fetch('/api/register/complete', { method: 'POST', body: JSON.stringify(cred.toJSON()) })).json();
+    exchange({ title: 'Register passkey', ok: r.ok, note: r.ok ? 'Passkey registered with the local service.' : JSON.stringify(r) });
+  } catch (e) { exchange({ title: 'Register passkey', ok: false, note: e.message }); }
+};
+
+$('bOpen').onclick = async () => {
+  try {
+    const ttl = +$('ttl').value;
+    let [st, r] = await dongle.call(0x01);                       // PREPARE
+    if (st) throw new Error('prepare: ' + ERR[st]);
+    // The session id is SHA-256(key)[0..8]: the server derives the same id
+    // from the key, so the page doesn't send one.
+    const sid = hex(r.slice(0, 8)), pub = hex(r.slice(8, 72));
+    const start = await (await fetch('/api/session/start', { method: 'POST', body: JSON.stringify({ session_pub: pub, ttl }) })).json();
+    if (!start.options) throw new Error(start.error || 'start failed (register first?)');
+    const a = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(start.options.publicKey) });
+    // Activate on the dongle: it checks this is the client data it just signed.
+    const nonce = unhex(start.server_nonce), cdj = new Uint8Array(a.response.clientDataJSON);
+    const body = new Uint8Array(1 + nonce.length + 4 + cdj.length);
+    body[0] = nonce.length; body.set(nonce, 1);
+    new DataView(body.buffer).setUint32(1 + nonce.length, ttl, true);
+    body.set(cdj, 5 + nonce.length);
+    [st, r] = await dongle.call(0x02, body);                     // ACTIVATE
+    if (st) throw new Error('dongle refused to activate: ' + ERR[st]);
+    const origin = new TextDecoder().decode(r.slice(4));
+    const fin = await (await fetch('/api/session/finish', { method: 'POST', body: JSON.stringify({ session_pub: pub, assertion: a.toJSON() }) })).json();
+    if (!fin.ok) throw new Error(fin.error || 'server refused the sign-in');
+    session = { sid, origin, expires: Date.now() + ttl * 1000, signed: 0 };
+    issued = null;
+    showSession();
+    exchange({ title: 'Session opened', ok: true, note: `Dongle session ${sid} for ${origin}; server trusts its key for ${ttl} s.` });
+  } catch (e) { exchange({ title: 'Open session', ok: false, note: e.message }); }
+};
+
+// Close on both sides: first a request signed with the session (so only its
+// holder can end it) that makes the server forget the key, then CLOSE on the
+// dongle, which wipes it. The dongle closes even if the server can't be told.
+async function closeSession() {
+  let server = 'not told (no open session)';
+  if (session) {
+    try {
+      const res = await send(await signedFetch('POST', '/api/session/close', new TextEncoder().encode('{}')));
+      server = res.status === 200 ? 'forgot the key' : 'refused: ' + JSON.stringify(res.json);
+    } catch (e) { server = 'not told: ' + e.message; }
+  }
+  const [st] = await dongle.call(0x06);
+  session = null; issued = null; showSession();
+  return { ok: st === 0, server };
+}
+
+$('bClose').onclick = async () => {
+  const { ok, server } = await closeSession();
+  exchange({ title: 'Close session', ok, note: `The dongle wiped the session key; the server ${server}.` });
+};
+
+function showSession() {
+  $('sid').textContent = session ? session.sid : 'none';
+  $('sOrigin').textContent = session ? session.origin : '—';
+  $('sCount').textContent = session ? session.signed : 0;
+}
+setInterval(() => {
+  if (!session) { $('sLeft').textContent = '—'; return; }
+  const left = Math.max(0, (session.expires - Date.now()) / 1000);
+  $('sLeft').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+}, 500);
+
+// ---------- signed fetch
+const COMPONENTS = ['@method', '@target-uri', 'content-digest', 'content-type'];
+
+async function signedFetch(method, path, body, opts = {}) {
+  const t = {}; let t0 = performance.now();
+  const digest = `sha-256=:${b64(await crypto.subtle.digest('SHA-256', body))}:`;
+  t.digest = performance.now() - t0;
+
+  // The dongle pre-issues the next nonce and time with every signature, so
+  // a request is normally one round trip (SIGN). BEGIN only when there's
+  // nothing issued yet, or what was issued is getting old. The dongle itself
+  // refuses issued values older than 30 s (STALE): then BEGIN once and retry.
+  // Only the first BEGIN of a session sets the dongle's clock from the time
+  // sent here (when no phone has set it); later ones ignore it.
+  const url = location.origin + path;
+  const comp = { '@method': method, '@target-uri': url, 'content-digest': digest, 'content-type': 'application/json' };
+  let st, r, params, base;
+  t.begin = 0; t.sign = 0;
+  for (let attempt = 0; ; attempt++) {
+    t0 = performance.now();
+    if (!issued || Date.now() - issued.at > 20000) {
+      const host = new Uint8Array(8); new DataView(host.buffer).setBigUint64(0, BigInt(Math.floor(Date.now() / 1000)), true);
+      [st, r] = await dongle.call(0x03, host);                     // BEGIN
+      if (st) { issued = null; throw new Error('dongle refused to begin: ' + ERR[st]); }
+      const dv = new DataView(r.buffer, r.byteOffset);
+      issued = { nonce: dv.getUint32(0, true), created: Number(dv.getBigUint64(4, true)), keyid: hex(r.slice(12, 20)), at: Date.now() };
+    }
+    t.begin += performance.now() - t0;
+    let nonce = issued.nonce; const created = issued.created, keyid = issued.keyid;
+    if (opts.ownNonce) nonce += 5;
+    params = `(${COMPONENTS.map(c => `"${c}"`).join(' ')});created=${created};nonce="${nonce}";keyid="${keyid}";alg="ecdsa-p256-sha256"`;
+    base = COMPONENTS.map(c => `"${c}": ${comp[c]}`).join('\n') + `\n"@signature-params": ${params}`;
+
+    t0 = performance.now();
+    [st, r] = await dongle.call(0x08, new TextEncoder().encode(base));  // SIGN (whole base, one message)
+    t.sign += performance.now() - t0;
+    if (st === STALE && attempt === 0) { issued = null; continue; }
+    break;
+  }
+  const keyid = issued.keyid;
+  if (st) { issued = null; throw new Error('dongle refused to sign: ' + ERR[st]); }
+  const next = new DataView(r.buffer, r.byteOffset);
+  issued = { nonce: next.getUint32(64, true), created: Number(next.getBigUint64(68, true)), keyid, at: Date.now() };
+  r = r.slice(0, 64);
+
+  const headers = {
+    'Content-Type': 'application/json', 'Content-Digest': digest,
+    'Signature-Input': `sig1=${params}`, 'Signature': `sig1=:${b64(r)}:`,
+  };
+  if (session) { session.signed++; showSession(); }
+  return { method, path, body, headers, base, timing: t };
+}
+
+async function send(req, overrides = {}) {
+  const t0 = performance.now();
+  const res = await fetch(req.path, { method: req.method, headers: overrides.headers || req.headers,
+                                      body: req.method === 'GET' ? undefined : (overrides.body || req.body) });
+  const http = performance.now() - t0;
+  const json = await res.json();
+  const st = res.headers.get('Server-Timing') || '';
+  const verify = +(st.match(/dur=([\d.]+)/) || [0, 0])[1];
+  if (req.timing) req.timing.server = http;
+  return { status: res.status, json, http, verify };
+}
+
+function payload(kind) {
+  if (kind === 'balance') return ['GET', '/api/balance', new Uint8Array()];
+  if (kind === 'transfer') return ['POST', '/api/transfer', new TextEncoder().encode(JSON.stringify({ amount: +$('amt').value, from: 'checking', to: 'savings' }))];
+  const size = $('echoSize').value;
+  if (size === 'custom') return ['POST', '/api/echo', new TextEncoder().encode($('custom').value)];
+  return ['POST', '/api/echo', sized(+size)];
+}
+function sized(n) {
+  const head = '{"pad":"', tail = '"}';
+  return new TextEncoder().encode(head + 'x'.repeat(Math.max(0, n - head.length - tail.length)) + tail);
+}
+
+document.querySelectorAll('[data-req]').forEach(b => b.onclick = async () => {
+  const [m, p, body] = payload(b.dataset.req);
+  try {
+    const req = await signedFetch(m, p, body); last = req;
+    const res = await send(req);
+    exchange({ title: `${m} ${p}`, req, res });
+  } catch (e) { exchange({ title: `${m} ${p}`, ok: false, note: e.message }); }
+});
+
+// ---------- attacks
+document.querySelectorAll('[data-atk]').forEach(b => b.onclick = async () => {
+  const a = b.dataset.atk;
+  try {
+    if (a === 'replay') {
+      if (!last) throw new Error('send a request first');
+      return exchange({ title: 'Attack: replay the last request, byte for byte', req: last, res: await send(last), expectFail: true });
+    }
+    if (a === 'unsigned') {
+      const req = { method: 'POST', path: '/api/transfer', body: new TextEncoder().encode('{"amount":500,"to":"savings"}'), headers: { 'Content-Type': 'application/json' } };
+      return exchange({ title: 'Attack: unsigned request', req, res: await send(req), expectFail: true });
+    }
+    if (a === 'nonce') {
+      try { await signedFetch('POST', '/api/transfer', new TextEncoder().encode('{"amount":1}'), { ownNonce: true }); }
+      catch (e) { return exchange({ title: 'Attack: page picks its own nonce', ok: true, note: `Refused by the dongle — ${e.message}. It only signs the nonce and time it issued.` }); }
+      return exchange({ title: 'Attack: page picks its own nonce', ok: false, note: 'The dongle signed it (unexpected).' });
+    }
+    if (a === 'afterclose') {
+      await closeSession();
+      try { await signedFetch('POST', '/api/transfer', new TextEncoder().encode('{"amount":1}')); }
+      catch (e) { return exchange({ title: 'Attack: sign after the session closed', ok: true, note: `Refused by the dongle — ${e.message}.` }); }
+      return exchange({ title: 'Attack: sign after close', ok: false, note: 'Signed (unexpected).' });
+    }
+    // tamper: sign a real transfer, change what's sent
+    const good = new TextEncoder().encode(JSON.stringify({ amount: 5, from: 'checking', to: 'savings' }));
+    const evil = new TextEncoder().encode(JSON.stringify({ amount: 900, from: 'checking', to: 'savings' }));
+    const req = await signedFetch('POST', '/api/transfer', good);
+    if (a === 'tamper') {
+      return exchange({ title: 'Attack: man-in-the-middle edits the body (5 → 900)', req: { ...req, body: evil }, res: await send(req, { body: evil }), expectFail: true });
+    }
+    const digest = `sha-256=:${b64(await crypto.subtle.digest('SHA-256', evil))}:`;
+    const headers = { ...req.headers, 'Content-Digest': digest };
+    return exchange({ title: 'Attack: edit the body and recompute Content-Digest', req: { ...req, body: evil, headers }, res: await send(req, { body: evil, headers }), expectFail: true });
+  } catch (e) { exchange({ title: 'Attack', ok: false, note: e.message }); }
+});
+
+// ---------- exchange view
+function exchange({ title, req, res, ok, note, expectFail }) {
+  const box = $('exchanges');
+  if (box.querySelector('p.muted')) box.innerHTML = '';
+  const accepted = res ? res.status === 200 : ok;
+  const good = expectFail ? !accepted : accepted;
+  let html = `<div class="exch"><div class="row" style="justify-content:space-between;margin:0">
+      <b>${esc(title)}</b>
+      <span class="pill ${good ? 'ok' : 'no'}">${res ? (accepted ? 'ACCEPTED ' + res.status : 'REJECTED ' + res.status) : (ok ? 'OK' : 'FAILED')}${expectFail ? (good ? ' ✓ as it should' : ' ✗ should be rejected') : ''}</span></div>`;
+  if (note) html += `<div class="muted" style="font-size:13px">${esc(note)}</div>`;
+  if (res && res.json.checks) {
+    html += '<div class="checks">' + res.json.checks.map(c => `<div class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'} ${esc(c.check)} <span class="muted">${esc(c.detail || '')}</span></div>`).join('') + '</div>';
+  } else if (res) { html += `<div class="mono no">${esc(JSON.stringify(res.json))}</div>`; }
+  if (req && req.timing && res) {
+    const T = req.timing, total = T.digest + T.begin + T.sign + T.server;
+    html += `<div class="timing">${STAGES.map(([k, v]) => `<div title="${k} ${ms(T[k])} ms" style="flex:${Math.max(T[k], 0.01)};background:var(${v})"></div>`).join('')}</div>
+      <div class="muted" style="font-size:12.5px">total ${ms(total)} ms · digest ${ms(T.digest)} · begin ${ms(T.begin)} · sign ${ms(T.sign)} · server ${ms(T.server)} (verify ${ms(res.verify)}) · body ${fmtBytes(req.body.length)}</div>`;
+  }
+  if (req) {
+    const shownBody = req.body.length > 600 ? new TextDecoder().decode(req.body.slice(0, 300)) + ` … (${fmtBytes(req.body.length)})` : new TextDecoder().decode(req.body);
+    html += `<details><summary>request headers &amp; body</summary><div class="mono">${esc(req.method + ' ' + req.path)}\n${Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).map(esc).join('\n')}\n\n${esc(shownBody)}</div></details>`;
+    if (req.base) html += `<details><summary>what the dongle signed (RFC 9421 signature base)</summary><div class="mono">${esc(req.base)}</div></details>`;
+  }
+  if (res && res.json.result) html += `<details open><summary>response</summary><div class="mono">${esc(JSON.stringify(res.json.result, null, 1))}</div></details>`;
+  box.insertAdjacentHTML('afterbegin', html + '</div>');
+}
+const fmtBytes = n => n >= 1048576 ? (n / 1048576).toFixed(n % 1048576 ? 1 : 0) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
+
+// ---------- benchmark + chart
+$('legend').innerHTML = STAGES.map(([k, v]) => `<span><i style="background:var(${v})"></i>${k}</span>`).join('');
+const SIZES = [64, 1024, 65536, 1048576];
+let results = {};
+
+$('bBench').onclick = async () => {
+  if (!session) { $('benchState').textContent = 'open a session first'; return; }
+  const n = Math.max(3, Math.min(100, +$('benchN').value));
+  results = {}; $('bBench').disabled = true;
+  try {
+    for (const size of SIZES) {
+      results[size] = [];
+      const body = sized(size);
+      for (let i = 0; i < n; i++) {
+        $('benchState').textContent = `${fmtBytes(size)} · ${i + 1}/${n}`;
+        const req = await signedFetch('POST', '/api/echo', body);
+        const res = await send(req);
+        if (res.status !== 200) throw new Error('rejected during benchmark: ' + JSON.stringify(res.json));
+        results[size].push({ ...req.timing });
+        drawBench();
+      }
+    }
+    $('benchState').textContent = `done · ${n * SIZES.length} signed requests, all verified`;
+  } catch (e) { $('benchState').textContent = e.message; }
+  $('bBench').disabled = false;
+};
+
+const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
+const key = k => k;
+
+function drawBench() {
+  const sizes = SIZES.filter(s => results[s] && results[s].length);
+  const med = s => Object.fromEntries(STAGES.map(([k]) => [k, pct(results[s].map(r => r[key(k)]), 0.5)]));
+  const meds = sizes.map(med);
+  const totals = meds.map(m => STAGES.reduce((a, [k]) => a + m[k], 0));
+  const svg = $('chart'), W = svg.clientWidth || 700, rowH = 34, left = 64, right = 70, top = 22;
+  const H = top + sizes.length * rowH + 22;
+  svg.setAttribute('height', H);
+  const max = Math.max(...totals, 1), x = v => (v / max) * (W - left - right);
+  const ink = css('--text-secondary'), muted = css('--text-muted'), grid = css('--line');
+  let g = '';
+  // recessive grid + axis labels
+  const step = niceStep(max);
+  for (let v = 0; v <= max + 1e-9; v += step) {
+    const gx = left + x(v);
+    g += `<line x1="${gx}" x2="${gx}" y1="${top - 6}" y2="${H - 18}" stroke="${grid}" stroke-width="1"/>`;
+    g += `<text x="${gx}" y="${H - 4}" fill="${muted}" font-size="11" text-anchor="middle">${ms(v)} ms</text>`;
+  }
+  g += `<text x="${left}" y="12" fill="${muted}" font-size="11">median per request, by stage</text>`;
+  sizes.forEach((s, i) => {
+    const y = top + i * rowH, h = 18;
+    g += `<text x="${left - 8}" y="${y + 13}" fill="${ink}" font-size="12" text-anchor="end">${fmtBytes(s)}</text>`;
+    let cx = left;
+    STAGES.forEach(([k, v], j) => {
+      const w = x(meds[i][k]); if (w <= 0) return;
+      const gap = j < STAGES.length - 1 ? 2 : 0;
+      const r = j === STAGES.length - 1 ? 4 : 0;
+      g += `<rect class="seg" x="${cx}" y="${y}" width="${Math.max(0.5, w - gap)}" height="${h}" rx="${r}" fill="var(${v})" data-tip="${fmtBytes(s)} · ${k}: ${ms(meds[i][k])} ms (median of ${results[s].length})"/>`;
+      cx += w;
+    });
+    g += `<text x="${cx + 6}" y="${y + 13}" fill="${ink}" font-size="12">${ms(totals[i])} ms</text>`;
+  });
+  svg.innerHTML = g;
+  svg.querySelectorAll('.seg').forEach(el => {
+    el.onmousemove = e => { const t = $('tip'); t.style.display = 'block'; t.style.left = e.clientX + 12 + 'px'; t.style.top = e.clientY + 12 + 'px'; t.textContent = el.dataset.tip; };
+    el.onmouseleave = () => { $('tip').style.display = 'none'; };
+  });
+  // table
+  const rows = sizes.map((s, i) => {
+    const tot = results[s].map(r => r.digest + r.begin + r.sign + r.server);
+    const dongle = results[s].map(r => r.begin + r.sign);
+    return `<tr><td>${fmtBytes(s)}</td><td>${results[s].length}</td><td>${ms(pct(tot, .5))}</td><td>${ms(pct(tot, .95))}</td><td>${ms(pct(dongle, .5))}</td><td>${ms(meds[i]['sign'])}</td><td>${ms(meds[i]['digest'])}</td><td>${ms(meds[i]['server'])}</td><td>${(1000 / pct(tot, .5)).toFixed(1)}</td></tr>`;
+  }).join('');
+  $('benchTable').innerHTML = `<tr><th>payload</th><th>n</th><th>total p50</th><th>total p95</th><th>dongle p50</th><th>sign p50</th><th>digest p50</th><th>server p50</th><th>req/s</th></tr>${rows}`;
+}
+function niceStep(max) { const raw = max / 5, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 5, 10].map(m => m * p).find(s => s >= raw); }
+
+// ---------- server log
+let since = 0;
+setInterval(async () => {
+  try {
+    const items = await (await fetch('/api/log?since=' + since)).json();
+    for (const e of items) {
+      since = Math.max(since, e.t);
+      const d = new Date(e.t * 1000).toLocaleTimeString();
+      $('srvlog').insertAdjacentHTML('afterbegin', `<div class="${e.level === 'ok' ? 'ok' : e.level === 'bad' ? 'no' : 'muted'}">${d} ${esc(e.msg)}</div>`);
+    }
+  } catch {}
+}, 1000);
+if (!('serial' in navigator)) $('serialState').textContent = 'Web Serial needs Chrome or Edge';
+</script>
+</body>
+</html>

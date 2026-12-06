@@ -1,10 +1,13 @@
 /*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * JSONL Serial Interface for HID-HOP
  *
  * Provides bidirectional JSONL messaging over USB CDC ACM.
  * Routes messages between serial port and BLE.
- *
- * Copyright (c) 2025 Nathan Brewer
  */
 
 #ifndef JSONL_SERIAL_H
@@ -117,7 +120,21 @@ void jsonl_serial_process(void);
  * @param event_type  Event type string (e.g., "mesh_discovered", "mesh_hid")
  * @param extra_data  Additional JSON data (without outer braces), can be NULL
  */
+#ifdef CONFIG_BT_MESH
 void jsonl_serial_send_mesh_event(uint16_t src_addr, const char *event_type,
                                    const char *extra_data);
+#endif
+
+#ifdef CONFIG_HIDHOP_SECURE_ELEMENT
+/**
+ * Queue one complete line (with its line ending) for the console from a
+ * thread other than the system work queue. The bytes are copied; the line
+ * is sent whole or not at all. May wait up to about two seconds for an
+ * earlier posted line to go. Must not be called from the system work queue.
+ *
+ * @return true if the line was queued
+ */
+bool jsonl_serial_post_line(const char *line, size_t len);
+#endif
 
 #endif /* JSONL_SERIAL_H */

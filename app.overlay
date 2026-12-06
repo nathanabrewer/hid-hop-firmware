@@ -1,8 +1,10 @@
 /*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * HID-HOP - Device Tree Overlay
- *
- * Copyright (c) 2024
- * SPDX-License-Identifier: MIT
  */
 
 /* Configure USB device controller with CDC ACM for debugging */

@@ -1,0 +1,30 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "hidhop-fido-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+hidhop-fido-protocol = { path = "../core" }
+
+hidhop-authenticator = { path = "../authenticator" }
+
+[features]
+# Host-only: defines the firmware callbacks with RAM storage so the library
+# can be loaded as a shared object by interoperability tests
+# (cargo rustc -p hidhop-fido-ffi --features host-sim --crate-type cdylib).
+host-sim = []
+# Host tests only: the entry points through which a phone's own word counted
+# as user verification (set it available, carry the answer, read the prompt).
+# Not built into firmware: such an answer is not verification (docs/FIDO2.md),
+# and enabling this for an embedded target is a compile error.
+test-phone-uv = []

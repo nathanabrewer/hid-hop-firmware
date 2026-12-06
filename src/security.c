@@ -1,5 +1,10 @@
 /*
- * Brewer BLE HID Bridge - Security Implementation
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - Security Implementation
  *
  * Simple session-based security on top of BLE bonding.
  * Uses challenge-response for optional app-level authentication.
@@ -7,17 +12,24 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
-#include <zephyr/random/random.h>
+#include "random_compat.h"
 #include <string.h>
 
 #include "security.h"
 #include "protocol.h"
 #include "config.h"
+#include "ble_hid_service.h"
+#include <zephyr/bluetooth/conn.h>
 
 LOG_MODULE_REGISTER(security, LOG_LEVEL_INF);
 
 /* Session state */
 static bool session_active = false;
+/* The connection that unlocked the session; no other connection shares it. */
+static struct bt_conn *session_conn;
+static bool security_session_active_locked(void);
+/* The session is read and ended from the BT RX thread and work queues. */
+K_MUTEX_DEFINE(session_lock);
 static int64_t session_start_time = 0;
 static int64_t last_activity_time = 0;
 
@@ -35,7 +47,6 @@ static const uint8_t auth_exempt_commands[] = {
     CMD_AUTH_RESPONSE,
     CMD_STATUS,
     CMD_ERROR,
-    CMD_SET_PIN,      /* Allow setting PIN before session (for first-time setup) */
     CMD_VERIFY_PIN,   /* Allow PIN verification before session */
     CMD_GET_NAME,     /* Allow reading device name before session */
 };
@@ -127,9 +138,22 @@ bool security_verify_response(const uint8_t *response, size_t response_len)
  */
 bool security_start_session(void)
 {
+    struct bt_conn *conn = ble_hid_service_command_conn();
+    if (conn == NULL) {
+        /* A session belongs to the connection whose command unlocked it;
+         * without one there is nobody to give it to. */
+        return false;
+    }
+    k_mutex_lock(&session_lock, K_FOREVER);
+    if (session_conn) {
+        bt_conn_unref(session_conn);
+        session_conn = NULL;
+    }
+    session_conn = bt_conn_ref(conn);
     session_active = true;
     session_start_time = k_uptime_get();
     last_activity_time = session_start_time;
+    k_mutex_unlock(&session_lock);
 
     LOG_INF("Session started");
     return true;
@@ -140,10 +164,16 @@ bool security_start_session(void)
  */
 void security_end_session(void)
 {
+    k_mutex_lock(&session_lock, K_FOREVER);
+    if (session_conn) {
+        bt_conn_unref(session_conn);
+        session_conn = NULL;
+    }
     session_active = false;
     session_start_time = 0;
     last_activity_time = 0;
     challenge_pending = false;
+    k_mutex_unlock(&session_lock);
 
     LOG_INF("Session ended");
 }
@@ -151,9 +181,80 @@ void security_end_session(void)
 /**
  * Check if session is active
  */
-bool security_session_active(void)
+void security_end_session_for(struct bt_conn *conn)
+{
+    k_mutex_lock(&session_lock, K_FOREVER);
+    if (session_active && session_conn == conn) {
+        security_end_session();
+    }
+    k_mutex_unlock(&session_lock);
+}
+
+/* Session check without the "command connection" rule (lock held). */
+static bool session_live_locked(void)
 {
     if (!session_active) {
+        return false;
+    }
+    if (SECURITY_SESSION_TIMEOUT > 0 &&
+        (k_uptime_get() - last_activity_time) / 1000 >= SECURITY_SESSION_TIMEOUT) {
+        LOG_INF("Session timed out");
+        security_end_session();
+        return false;
+    }
+    return true;
+}
+
+bool security_session_live(void)
+{
+    k_mutex_lock(&session_lock, K_FOREVER);
+    bool live = session_live_locked();
+    k_mutex_unlock(&session_lock);
+    return live;
+}
+
+bool security_conn_holds_session(const struct bt_conn *conn)
+{
+    if (conn == NULL) {
+        return false;
+    }
+    k_mutex_lock(&session_lock, K_FOREVER);
+    bool held = session_live_locked() && session_conn == conn;
+    k_mutex_unlock(&session_lock);
+    return held;
+}
+
+struct bt_conn *security_session_conn_ref(void)
+{
+    struct bt_conn *conn = NULL;
+    k_mutex_lock(&session_lock, K_FOREVER);
+    if (session_live_locked() && session_conn) {
+        conn = bt_conn_ref(session_conn);
+    }
+    k_mutex_unlock(&session_lock);
+    return conn;
+}
+
+bool security_session_active(void)
+{
+    k_mutex_lock(&session_lock, K_FOREVER);
+    bool live = security_session_active_locked();
+    k_mutex_unlock(&session_lock);
+    return live;
+}
+
+static bool security_session_active_locked(void)
+{
+    if (!session_active) {
+        return false;
+    }
+
+    /* Only the connection that unlocked the session may use it. Outside a
+     * command there is no requester, so there is nobody to grant it to:
+     * code that pushes unrequested data must use security_session_conn_ref
+     * and send to that connection only. */
+    struct bt_conn *conn = ble_hid_service_command_conn();
+    if (conn == NULL || conn != session_conn) {
         return false;
     }
 
@@ -177,9 +278,11 @@ bool security_session_active(void)
  */
 void security_refresh_session(void)
 {
+    k_mutex_lock(&session_lock, K_FOREVER);
     if (session_active) {
         last_activity_time = k_uptime_get();
     }
+    k_mutex_unlock(&session_lock);
 }
 
 /**

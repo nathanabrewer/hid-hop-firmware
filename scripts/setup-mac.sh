@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
 #
 # Setup script for macOS development environment
 # Installs nRF Command Line Tools for flashing
@@ -13,7 +15,7 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 echo -e "${GREEN}======================================${NC}"
-echo -e "${GREEN}Brewer BLE HID Bridge - macOS Setup${NC}"
+echo -e "${GREEN}HID-HOP - macOS Setup${NC}"
 echo -e "${GREEN}======================================${NC}"
 echo ""
 

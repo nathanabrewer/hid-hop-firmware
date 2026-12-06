@@ -1,16 +1,24 @@
 /*
- * Brewer BLE HID Bridge - Configuration Storage Implementation
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - Configuration Storage Implementation
  *
  * Uses raw flash with CRC32 validation for robust config storage.
  * Bypasses Zephyr settings subsystem for full control over data integrity.
  */
 
+#include <nrf.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/bluetooth/bluetooth.h>
-#include <zephyr/random/random.h>
+#include "random_compat.h"
+#include <stdio.h>
 #include <string.h>
 #include <stddef.h>
 
@@ -23,6 +31,46 @@ LOG_MODULE_REGISTER(config, LOG_LEVEL_INF);
 /* Config partition ID - separate from NVS storage for isolation */
 #define CONFIG_PARTITION        config_partition
 #define CONFIG_PARTITION_ID     FIXED_PARTITION_ID(CONFIG_PARTITION)
+
+#ifdef CONFIG_HIDHOP_USB_UPDATE
+/* In the signed build the flash layout comes from the Partition Manager,
+ * which resolves the two partition names used by this firmware
+ * (config_partition here, storage_partition in the settings backend) by
+ * name. A name that resolved to the wrong place would have this code erase
+ * and write a page of the application or of the bootloader, so the build
+ * stops unless both are exactly where the layout document puts them, above
+ * the application slot.
+ *
+ * Each name is tied to a Partition Manager partition by its flash-map id
+ * (the value the code passes to flash_area_open), and that partition to its
+ * address and size. */
+BUILD_ASSERT(CONFIG_PARTITION_ID == PM_CONFIG_PARTITION_ID &&
+             PM_CONFIG_PARTITION_ADDRESS == 0xEC000 &&
+             PM_CONFIG_PARTITION_SIZE == 0x1000,
+             "config record must be the 4 KB page at 0xEC000");
+BUILD_ASSERT(FIXED_PARTITION_ID(storage_partition) == PM_SETTINGS_STORAGE_ID &&
+             PM_SETTINGS_STORAGE_ADDRESS == 0xED000 &&
+             PM_SETTINGS_STORAGE_SIZE == 0x13000,
+             "settings storage must be 0xED000-0x100000");
+/* The settings backend takes its partition from a devicetree choice when
+ * one exists, as a devicetree partition number. The Partition Manager's
+ * flash map numbers partitions differently (that number is the application
+ * slot there), so the choice must not be present in this build. */
+BUILD_ASSERT(!DT_HAS_CHOSEN(zephyr_settings_partition),
+             "do not choose zephyr,settings-partition in the signed build");
+BUILD_ASSERT(CONFIG_SETTINGS_NVS_SECTOR_COUNT * 0x1000 <= PM_SETTINGS_STORAGE_SIZE,
+             "settings sectors must fit the settings partition");
+BUILD_ASSERT(PM_MCUBOOT_PRIMARY_ADDRESS == 0x10000 &&
+             PM_MCUBOOT_PRIMARY_SIZE == 0xDC000 &&
+             PM_MCUBOOT_ADDRESS == 0x0 && PM_MCUBOOT_SIZE == 0x10000,
+             "bootloader 0x0-0x10000, application slot 0x10000-0xEC000");
+BUILD_ASSERT(PM_CONFIG_PARTITION_ID != PM_MCUBOOT_PRIMARY_ID &&
+             PM_CONFIG_PARTITION_ID != PM_SETTINGS_STORAGE_ID &&
+             PM_CONFIG_PARTITION_ID != PM_MCUBOOT_ID &&
+             PM_SETTINGS_STORAGE_ID != PM_MCUBOOT_PRIMARY_ID &&
+             PM_SETTINGS_STORAGE_ID != PM_MCUBOOT_ID,
+             "stored data must not share a partition with code");
+#endif
 
 /* Hip-hop inspired default names - picked randomly on first boot */
 /* Keep names SHORT (<12 chars) to fit in BLE advertising packet */
@@ -52,6 +100,9 @@ static struct {
     char pin[MAX_PIN_LENGTH + 1];
     uint8_t pin_length;
     uint8_t failed_attempts;
+    bool mouse_to_rc;       /* Route mouse commands to RC PWM outputs */
+    uint8_t default_host_os; /* host_os_t default for CMD_KEYBOARD_UNICODE */
+    uint8_t light[CONFIG_LIGHT_SETTINGS_LEN]; /* status light settings, uninterpreted here */
     bool initialized;
 } config;
 
@@ -62,6 +113,40 @@ static int64_t lockout_until = 0;
 /* Default PIN for new devices */
 #define DEFAULT_PIN "123456"
 #define DEFAULT_PIN_LENGTH 6
+
+/*
+ * Whether the access PIN is one that every stick shares: the factory value,
+ * or none at all (disabled or empty). A session opened with such a PIN
+ * proves nothing about who opened it, so services that change keys refuse
+ * to act on it (config_pin_is_factory). Kept as one flag that other threads
+ * read whole, and set to "factory" before every change, so that no reader
+ * sees the PIN as changed before the change is complete.
+ */
+static atomic_t pin_factory = ATOMIC_INIT(1);
+
+static bool pin_is_factory_now(void)
+{
+    if (config.pin_length < MIN_PIN_LENGTH) {
+        return true;
+    }
+    return config.pin_length == DEFAULT_PIN_LENGTH &&
+           memcmp(config.pin, DEFAULT_PIN, DEFAULT_PIN_LENGTH) == 0;
+}
+
+static void pin_changing(void)
+{
+    atomic_set(&pin_factory, 1);
+}
+
+static void pin_changed(void)
+{
+    atomic_set(&pin_factory, pin_is_factory_now() ? 1 : 0);
+}
+
+bool config_pin_is_factory(void)
+{
+    return atomic_get(&pin_factory) != 0;
+}
 
 /**
  * Erase the storage partition (factory reset flash)
@@ -99,6 +184,9 @@ static int erase_storage_partition(void)
 #define CONFIG_MAGIC_VALUE      0x48494448  /* "HIDH" */
 #define CONFIG_VERSION          0x0002
 
+/* Where the status light settings sit in the record's reserved bytes. */
+#define RESERVED_LIGHT_OFFSET   2
+
 /**
  * Config data stored in flash - includes CRC of entire struct
  */
@@ -111,9 +199,23 @@ typedef struct __attribute__((packed)) {
     char pin[MAX_PIN_LENGTH + 1];
     uint8_t pin_length;
     uint8_t failed_attempts;
+    /*
+     * Assigned so far (the rest is zero and free):
+     *   [0]      mouse-to-RC routing
+     *   [1]      default host OS for Unicode input
+     *   [2..9]   status light settings (CONFIG_LIGHT_SETTINGS_LEN bytes)
+     * Giving a reserved byte a meaning does not change the record's size, so
+     * neither the version nor struct_size moves and a record written by an
+     * earlier firmware still loads: it holds zero there, and every field
+     * placed here must therefore read zero as its default.
+     */
     uint8_t _reserved[16];                       /* Future expansion */
     uint32_t crc32;                              /* CRC32 of all bytes before this field */
 } config_flash_t;
+
+BUILD_ASSERT(RESERVED_LIGHT_OFFSET + CONFIG_LIGHT_SETTINGS_LEN <=
+             sizeof(((config_flash_t *)0)->_reserved),
+             "status light settings must fit the reserved bytes");
 
 /**
  * CRC32 lookup table (polynomial 0xEDB88320)
@@ -226,12 +328,17 @@ static bool read_config_from_flash(void)
     /* CRC valid - copy data to runtime config */
     memcpy(config.device_name, flash_data.device_name, sizeof(config.device_name));
     config.name_length = flash_data.name_length;
+    pin_changing();
     memcpy(config.pin, flash_data.pin, sizeof(config.pin));
     config.pin_length = flash_data.pin_length;
+    pin_changed();
     config.failed_attempts = flash_data.failed_attempts;
+    config.mouse_to_rc = (flash_data._reserved[0] == 1);
+    config.default_host_os = flash_data._reserved[1];  /* 0 == HOST_OS_LINUX_IBUS */
+    memcpy(config.light, &flash_data._reserved[RESERVED_LIGHT_OFFSET], sizeof(config.light));
 
-    LOG_INF("Config loaded from flash: name='%s', version=%d",
-            config.device_name, flash_data.version);
+    LOG_INF("Config loaded from flash: name='%s', version=%d, mouse_to_rc=%d",
+            config.device_name, flash_data.version, config.mouse_to_rc);
     return true;
 }
 
@@ -254,6 +361,9 @@ static int write_config_to_flash(void)
     memcpy(flash_data.pin, config.pin, sizeof(flash_data.pin));
     flash_data.pin_length = config.pin_length;
     flash_data.failed_attempts = config.failed_attempts;
+    flash_data._reserved[0] = config.mouse_to_rc ? 1 : 0;
+    flash_data._reserved[1] = config.default_host_os;
+    memcpy(&flash_data._reserved[RESERVED_LIGHT_OFFSET], config.light, sizeof(config.light));
 
     /* Compute CRC of everything except the CRC field */
     size_t crc_data_len = offsetof(config_flash_t, crc32);
@@ -274,7 +384,17 @@ static int write_config_to_flash(void)
     }
 
     /* Write config */
-    rc = flash_area_write(fa, CONFIG_FLASH_OFFSET, &flash_data, sizeof(flash_data));
+    /*
+     * The nRF flash driver only accepts writes whose length is a multiple of
+     * its 4-byte write block, and the packed record is not. Write it from a
+     * buffer rounded up to the block size; the padding stays erased (0xFF)
+     * and is outside the CRC, so the stored record reads back unchanged.
+     */
+    uint8_t padded[ROUND_UP(sizeof(flash_data), 4)];
+
+    memset(padded, 0xFF, sizeof(padded));
+    memcpy(padded, &flash_data, sizeof(flash_data));
+    rc = flash_area_write(fa, CONFIG_FLASH_OFFSET, padded, sizeof(padded));
     flash_area_close(fa);
 
     if (rc) {
@@ -325,20 +445,64 @@ static void generate_random_hiphop_name(char *buf, size_t buf_size)
 /**
  * Set up defaults (used when settings unavailable or reset)
  */
+#if defined(CONFIG_BOARD_HIDHOP_STICK_A)
+/*
+ * Stick A boards are numbered when they are programmed: the unit number is
+ * written once to UICR.CUSTOMER[0] over the debug pads, so every board runs
+ * the same image and still knows which one it is. An unwritten register
+ * reads 0xFFFFFFFF; that and out-of-range values mean "not numbered".
+ */
+#define HIDHOP_UNIT_NUMBER_MAX 99999U
+
+uint32_t config_unit_number(void)
+{
+    uint32_t n = NRF_UICR->CUSTOMER[0];
+
+    return (n >= 1U && n <= HIDHOP_UNIT_NUMBER_MAX) ? n : 0U;
+}
+
+static void generate_default_name(char *buf, size_t buf_size)
+{
+    uint32_t n = config_unit_number();
+
+    if (n != 0U) {
+        snprintf(buf, buf_size, "HID-HOP Pro %u", (unsigned int)n);
+    } else {
+        snprintf(buf, buf_size, "HID-HOP Pro");
+    }
+}
+#else
+uint32_t config_unit_number(void)
+{
+    return 0U;
+}
+
+static void generate_default_name(char *buf, size_t buf_size)
+{
+    generate_random_hiphop_name(buf, buf_size);
+}
+#endif
+
 static void setup_defaults(void)
 {
-    generate_random_hiphop_name(config.device_name, sizeof(config.device_name));
+    generate_default_name(config.device_name, sizeof(config.device_name));
     config.name_length = strlen(config.device_name);
 
     /* Set default PIN */
+    pin_changing();
     memcpy(config.pin, DEFAULT_PIN, DEFAULT_PIN_LENGTH);
     config.pin[DEFAULT_PIN_LENGTH] = '\0';
     config.pin_length = DEFAULT_PIN_LENGTH;
+    pin_changed();
 
     config.failed_attempts = 0;
+    config.mouse_to_rc = true;
+    config.default_host_os = HOST_OS_LINUX_IBUS;
+    memset(config.light, 0, sizeof(config.light));  /* normal brightness, motion on */
     config.initialized = true;
 
-    LOG_INF("Using defaults: name='%s', PIN=%d digits", config.device_name, config.pin_length);
+    LOG_INF("Using defaults: name='%s', PIN=%d digits, mouse_to_rc=ON",
+            config.device_name, config.pin_length);
 }
 
 /* Debug blink helper for config init diagnosis */
@@ -377,6 +541,7 @@ bool config_init(void)
     cfg_dbg_blink(1);  /* 1 blink = config_init entered */
 
     /* Clear config struct */
+    pin_changing();
     memset(&config, 0, sizeof(config));
 
     /*
@@ -400,12 +565,12 @@ bool config_init(void)
         cfg_dbg_blink(4);  /* 4 blinks = config was valid */
         LOG_INF("Config loaded successfully");
     } else {
-        /* Invalid or missing config - use defaults (no save yet - test boot first) */
+        /* Invalid or missing config - use defaults */
         LOG_WRN("Config invalid or missing - using defaults");
         cfg_dbg_blink(5);  /* 5 blinks = using defaults */
         setup_defaults();
 
-        /* Try to save - but don't fail boot if this fails */
+        /* Save defaults to flash */
         cfg_dbg_blink(6);  /* 6 blinks = about to save */
         int rc = write_config_to_flash();
         cfg_dbg_blink(7);  /* 7 blinks = save done */
@@ -527,9 +692,11 @@ bool config_set_pin(const char *pin, uint8_t length)
         }
     }
 
+    pin_changing();
     memcpy(config.pin, pin, length);
     config.pin[length] = '\0';
     config.pin_length = length;
+    pin_changed();
     config.failed_attempts = 0;
 
     /* Save to flash with CRC */
@@ -547,8 +714,10 @@ bool config_set_pin(const char *pin, uint8_t length)
  */
 bool config_clear_pin(void)
 {
+    pin_changing();
     config.pin[0] = '\0';
     config.pin_length = 0;
+    pin_changed();
     config.failed_attempts = 0;
 
     /* Save to flash with CRC (PIN now empty) */
@@ -667,9 +836,11 @@ void config_reset_defaults(void)
     config.name_length = strlen(config.device_name);
 
     /* Reset PIN to default */
+    pin_changing();
     memcpy(config.pin, DEFAULT_PIN, DEFAULT_PIN_LENGTH);
     config.pin[DEFAULT_PIN_LENGTH] = '\0';
     config.pin_length = DEFAULT_PIN_LENGTH;
+    pin_changed();
 
     config.failed_attempts = 0;
     lockout_until = 0;
@@ -678,4 +849,78 @@ void config_reset_defaults(void)
     write_config_to_flash();
 
     LOG_INF("Configuration reset to defaults, new name: %s", config.device_name);
+}
+
+/**
+ * Get mouse-to-RC routing state
+ */
+bool config_get_mouse_to_rc(void)
+{
+    return config.mouse_to_rc;
+}
+
+/**
+ * Set mouse-to-RC routing state
+ */
+bool config_set_mouse_to_rc(bool enabled)
+{
+    config.mouse_to_rc = enabled;
+
+    int rc = write_config_to_flash();
+    if (rc) {
+        LOG_ERR("Failed to save mouse_to_rc config: %d", rc);
+        return false;
+    }
+
+    LOG_INF("Mouse-to-RC routing: %s", enabled ? "enabled" : "disabled");
+    return true;
+}
+
+/**
+ * Get the default host OS for Unicode injection
+ */
+uint8_t config_get_default_host_os(void)
+{
+    return config.default_host_os;
+}
+
+/**
+ * Set the default host OS for Unicode injection
+ */
+bool config_set_default_host_os(uint8_t os_mode)
+{
+    config.default_host_os = os_mode;
+
+    int rc = write_config_to_flash();
+    if (rc) {
+        LOG_ERR("Failed to save default_host_os config: %d", rc);
+        return false;
+    }
+
+    LOG_INF("Default host OS for Unicode: %u", os_mode);
+    return true;
+}
+
+void config_get_light_settings(uint8_t out[CONFIG_LIGHT_SETTINGS_LEN])
+{
+    memcpy(out, config.light, sizeof(config.light));
+}
+
+bool config_set_light_settings(const uint8_t in[CONFIG_LIGHT_SETTINGS_LEN])
+{
+    uint8_t previous[CONFIG_LIGHT_SETTINGS_LEN];
+
+    memcpy(previous, config.light, sizeof(previous));
+    memcpy(config.light, in, sizeof(config.light));
+
+    int rc = write_config_to_flash();
+    if (rc) {
+        /* Keep memory and flash telling the same story: a later save of some
+         * other field must not quietly store a setting that was reported as
+         * not saved. */
+        memcpy(config.light, previous, sizeof(config.light));
+        LOG_ERR("Failed to save status light settings: %d", rc);
+        return false;
+    }
+    return true;
 }

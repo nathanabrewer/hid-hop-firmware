@@ -1,6 +1,111 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
 # HID-HOP Application Kconfig
 
 menu "HID-HOP Configuration"
+
+config HIDHOP_FIDO2_LAB
+	bool "USB FIDO2 security key (development grade)"
+	default n
+	help
+	  Adds a FIDO2 (CTAP2) USB HID interface alongside keyboard/mouse:
+	  MakeCredential/GetAssertion with ES256, non-resident credentials,
+	  user presence from the board button. The device root is stored in
+	  plain internal flash; no PIN, no secure element, counter fixed at 0.
+
+config HIDHOP_FIDO2_DEV_TOUCH
+	bool "DEVELOPMENT ONLY: serial command can approve FIDO requests"
+	depends on HIDHOP_FIDO2_LAB
+	default n
+	help
+	  Adds the serial commands "fido_touch" (counts as a button press for a
+	  waiting FIDO request) and "pin_scan" (reports which free GPIOs read
+	  low, to locate a board's button). fido_touch removes the physical
+	  presence guarantee: anything that can write to the serial port can
+	  approve sign-ins. Never enable in a build given to a user.
+
+config HIDHOP_STATUS_LIGHT
+	bool "Two-colour dimmable status light"
+	default y if BOARD_HIDHOP_STICK_A
+	select PWM
+	help
+	  Drives the white and red LEDs through PWM and gives each state one
+	  steady, distinguishable appearance in place of a blinking status LED:
+	  dim white when a phone is connected and unlocked, dim red when no
+	  phone is connected, and brief animated patterns only while something
+	  needs attention (pairing, a security-key touch, an error).
+	  The person can lower or silence the light and ask for steady
+	  patterns only (docs/STATUS-LIGHT.md); the commands for that exist
+	  only in builds with this option.
+
+config HIDHOP_SECURE_ELEMENT
+	bool "ATECC608 secure element: identification and challenge signing"
+	default y if BOARD_HIDHOP_STICK_A
+	depends on I2C
+	select TINYCRYPT
+	select TINYCRYPT_SHA256
+	help
+	  Builds the ATECC608 driver for boards that carry the element on
+	  i2c0, logs what it finds at start-up, adds the serial commands
+	  "se_info", "se_pubkey" and "se_challenge", and adds the Bluetooth
+	  commands of docs/SECURE-ELEMENT-BLE.md.
+
+	  The driver can send six fixed commands and nothing else: Info, a
+	  Read of the public configuration zone, Random, Nonce to the Message
+	  Digest Buffer, Sign of that buffer with slot 0, and GenKey in
+	  public-key mode for slot 0. It cannot write to or lock the element
+	  and cannot create or replace a key. A challenge is signed only when
+	  the element's configuration is locked and slot 0 carries the
+	  reviewed rules. FIDO2 and Bluetooth keys stay in internal flash.
+	  See docs/SECURE-ELEMENT-STATUS.md.
+
+config HIDHOP_SE_PROVISION
+	bool "PROVISIONING IMAGE: can write and lock the secure element configuration"
+	depends on HIDHOP_SECURE_ELEMENT
+	default n
+	help
+	  Builds the stage A provisioning tool for one ATECC608B, the chip
+	  named by its chip file (-DHIDHOP_SE_PROV_CHIP, format in
+	  docs/secure-element/chip.example.txt), and nothing else: it refuses
+	  any other chip. Adds the serial commands "se_prov_status",
+	  "se_prov_write", "se_prov_lock_config", "se_prov_genkey",
+	  "se_prov_pubkey" and "se_prov_sign_test".
+
+	  LOCKING THE CONFIGURATION ZONE IS PERMANENT. This option is never
+	  set by a normal build. It is selected only by
+	  profiles/stick-a-provision.conf, through the CMake option
+	  -DHIDHOP_SE_PROVISION=ON, and the resulting image does not start
+	  Bluetooth. Procedure: docs/secure-element/PROVISIONING-STAGE-A.md.
+
+config HIDHOP_USB_UPDATE
+	bool "Signed build: application behind the MCUboot bootloader"
+	depends on BOARD_HIDHOP_STICK_A
+	default n
+	help
+	  The application is linked into the single MCUboot application slot,
+	  signed with ECDSA P-256 at build time, and finds its configuration
+	  record and settings storage through the Partition Manager layout in
+	  usb-update/pm_static_hidhop_stick_a.yml.
+
+	  Never set this directly. It is selected only by
+	  profiles/stick-a-usb-update.conf, through the CMake option
+	  -DHIDHOP_USB_UPDATE=ON, which also supplies the signing key, the
+	  image version and the fixed layout. See docs/USB-UPDATES.md.
+
+config HIDHOP_PAIR_ON_RESET_PIN
+	bool "Open the pairing window after a press of the reset button"
+	default y if BOARD_XIAO_NRF52840
+	select HWINFO
+	help
+	  For boards with no user button (the XIAO nRF52840): a single press
+	  of the board's reset button opens the Bluetooth pairing window, as a
+	  2-second hold of the button does on other boards. Only a reset from
+	  the reset pin counts. Power-on, software, watchdog and lockup resets
+	  never open the window. The reset cause is read and cleared at every
+	  start, so a press counts only if it happened since the firmware last
+	  started. A double press still enters the board's UF2 loader, which
+	  is outside this firmware.
 
 config DEBUG_BOOT_BLINKS
 	bool "Enable debug LED blinks during boot"

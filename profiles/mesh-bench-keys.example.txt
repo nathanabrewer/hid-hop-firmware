@@ -1,0 +1,18 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Mesh keys for one bench. BENCH ONLY.
+#
+# Anyone who has these keys can join the bench's mesh from radio range and
+# type on the computer of every unit in it. Copy this file to a place
+# OUTSIDE every Git repository (the build refuses a key file inside the
+# source tree or any other Git working tree), make two new random keys,
+# for example with
+#
+#   python3 -c "import secrets; print(secrets.token_hex(16))"
+#
+# and build with -DHIDHOP_MESH_BENCH=ON -DHIDHOP_MESH_KEYS=<that file>.
+# Every unit that should be in the same mesh is built with the same file.
+# The placeholders below are not keys: the build refuses this file as it is.
+net_key  <32 hex digits>
+app_key  <32 hex digits>
