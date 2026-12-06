@@ -1,5 +1,10 @@
 /*
- * Brewer BLE HID Bridge - Security Module
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * HID-HOP - Security Module
  *
  * Simple challenge-response authentication to verify the iOS app.
  * Uses BLE bonding as primary security, with optional app-level auth.
@@ -49,11 +54,29 @@ bool security_start_session(void);
  */
 void security_end_session(void);
 
+struct bt_conn;
+/* End the session if it belongs to this (disconnecting) connection. */
+void security_end_session_for(struct bt_conn *conn);
+
 /**
  * Check if session is active
  * @return true if authenticated session is active
  */
 bool security_session_active(void);
+
+/* The connection holding a live session, referenced (caller must
+ * bt_conn_unref), or NULL. For data pushed outside a command. */
+struct bt_conn;
+struct bt_conn *security_session_conn_ref(void);
+
+/* Whether any connection holds a live session (status LED only; grants
+ * nothing). */
+bool security_session_live(void);
+
+/* Whether `conn` is the connection holding the live session. For services
+ * outside the command characteristic, which have no "command connection":
+ * the caller names the connection that is asking. */
+bool security_conn_holds_session(const struct bt_conn *conn);
 
 /**
  * Refresh session timeout

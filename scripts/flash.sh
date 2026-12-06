@@ -1,6 +1,8 @@
 #!/bin/bash
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
 #
-# Flash script for Brewer BLE HID Bridge firmware
+# Flash script for HID-HOP firmware
 #
 # Supports:
 #   - nRF52840-DK with J-Link (full board)
@@ -78,7 +80,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo -e "${GREEN}======================================${NC}"
-echo -e "${GREEN}Brewer BLE HID Bridge - Flash${NC}"
+echo -e "${GREEN}HID-HOP - Flash${NC}"
 echo -e "${GREEN}======================================${NC}"
 echo ""
 

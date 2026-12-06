@@ -1,0 +1,18 @@
+/*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* The XIAO board already declares its CDC interface. Keep one CDC plus
+ * keyboard, mouse, consumer control and FIDO within the USB endpoint budget. */
+&zephyr_udc0 {
+    /delete-node/ cdc_acm_uart0;
+};
+
+/* Adafruit's nRF52840 UF2 loader and its settings occupy 0xf4000..0x100000.
+ * The base board's storage partition extends through that range. Keep the
+ * experimental profile's NVS writes below it. Verify the actual device's
+ * bootloader layout before flashing; this is not a bootloader migration. */
+&storage_partition {
+    reg = <0x000db000 0x00019000>;
+};

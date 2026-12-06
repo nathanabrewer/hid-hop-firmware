@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright 2026 The HID-HOP authors
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * HID-HOP Mesh Health Test
  * Connects to multiple devices and verifies they can all see each other

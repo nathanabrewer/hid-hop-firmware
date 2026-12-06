@@ -1,7 +1,10 @@
 /*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * BLE Mesh HID Bridge for HID-HOP
- *
- * Copyright (c) 2025 Nathan Brewer
  */
 
 #include "mesh_hid.h"
@@ -11,7 +14,8 @@
 #include <zephyr/bluetooth/mesh.h>
 #include <zephyr/bluetooth/mesh/cfg_cli.h>
 #include <zephyr/settings/settings.h>
-#include <zephyr/random/random.h>
+#include "random_compat.h"
+#include <stdio.h>
 #include <string.h>
 
 /* TinyCrypt for E2E encryption */
@@ -25,6 +29,7 @@
 #include "hid_mouse.h"
 #include "hid_consumer.h"
 #include "gpio_control.h"
+#include "rc_drive.h"
 #include "protocol.h"
 
 LOG_MODULE_REGISTER(mesh_hid, LOG_LEVEL_INF);
@@ -39,16 +44,12 @@ extern void jsonl_serial_send_event(const char *event_type, const char *json_dat
 #define MESH_TTL_DEFAULT        5
 #define MESH_GROUP_ADDR         0xC000  /* All HID-HOP nodes */
 
-/* Static network/app keys for self-provisioning */
-static const uint8_t net_key[16] = {
-    0x48, 0x49, 0x44, 0x2D, 0x48, 0x4F, 0x50, 0x2D,  /* "HID-HOP-" */
-    0x4E, 0x45, 0x54, 0x4B, 0x45, 0x59, 0x30, 0x31   /* "NETKEY01" */
-};
-
-static const uint8_t app_key[16] = {
-    0x48, 0x49, 0x44, 0x2D, 0x48, 0x4F, 0x50, 0x2D,  /* "HID-HOP-" */
-    0x41, 0x50, 0x50, 0x4B, 0x45, 0x59, 0x30, 0x31   /* "APPKEY01" */
-};
+/* Network and application keys for self-provisioning: this bench's own,
+ * generated at build time from its key file (-DHIDHOP_MESH_KEYS, see
+ * CMakeLists.txt). They are never in the source. */
+#include "mesh_bench_keys.h"
+static const uint8_t net_key[16] = HIDHOP_MESH_NET_KEY;
+static const uint8_t app_key[16] = HIDHOP_MESH_APP_KEY;
 
 /* State */
 static bool initialized = false;
@@ -80,8 +81,6 @@ static bool pending_key_exchange = false;
 static uint16_t pending_key_peer = 0;
 
 /* RC PWM control configuration */
-static uint8_t rc_drive_mode = MESH_RC_MODE_SKID_STEER;  /* Default: skid steer */
-static uint8_t rc_invert_flags = 0;                       /* No inversion by default */
 
 /* Delayed work for app key binding and auto-discovery */
 static struct k_work_delayable app_key_work;
@@ -753,7 +752,7 @@ int mesh_hid_init(void)
         LOG_INF("Already provisioned");
         /* Enable beacons and GATT proxy */
         bt_mesh_beacon_set(true);
-        bt_mesh_proxy_gatt_enable();
+        bt_mesh_gatt_proxy_set(BT_MESH_FEATURE_ENABLED);
         /* Always bind app key on boot (may not be restored from NVS) */
         k_work_schedule(&app_key_work, K_MSEC(500));
     } else {
@@ -800,7 +799,7 @@ uint16_t mesh_hid_get_addr(void)
         return 0;
     }
     /* Primary element address */
-    return bt_mesh_primary_addr();
+    return comp.elem[0].addr;
 }
 
 /**
@@ -1252,7 +1251,7 @@ int mesh_hid_self_provision(void)
     LOG_INF("Beacons enabled");
 
     /* Enable GATT proxy */
-    bt_mesh_proxy_gatt_enable();
+    bt_mesh_gatt_proxy_set(BT_MESH_FEATURE_ENABLED);
     LOG_INF("GATT proxy enabled");
 
     /* Schedule app key binding after mesh settles */
@@ -2577,70 +2576,6 @@ int mesh_hid_send_gpio_blink_encrypted(uint16_t dst_addr, uint8_t led_id, uint8_
     return send_gpio_cmd_encrypted(dst_addr, MESH_GPIO_LED_BLINK, led_id, &count, 1);
 }
 
-/* ========== RC PWM CONTROL ========== */
-
-/**
- * Convert joystick value (-1000 to +1000) to PWM microseconds (1000-2000)
- */
-static inline uint16_t rc_value_to_pwm(int16_t value)
-{
-    /* Clamp input */
-    if (value < MESH_RC_VECTOR_MIN) value = MESH_RC_VECTOR_MIN;
-    if (value > MESH_RC_VECTOR_MAX) value = MESH_RC_VECTOR_MAX;
-
-    /* Convert: -1000 -> 1000us, 0 -> 1500us, +1000 -> 2000us */
-    return (uint16_t)(1500 + (value / 2));
-}
-
-/**
- * Apply drive mode mixing and inversion, then set PWM outputs
- */
-static void rc_apply_vector(int16_t x, int16_t y)
-{
-    int16_t ch0_value, ch1_value;
-
-    if (rc_drive_mode == MESH_RC_MODE_SKID_STEER) {
-        /* Skid steer: left = Y + X, right = Y - X */
-        ch0_value = y + x;  /* Left motor */
-        ch1_value = y - x;  /* Right motor */
-
-        /* Clamp to valid range */
-        if (ch0_value < MESH_RC_VECTOR_MIN) ch0_value = MESH_RC_VECTOR_MIN;
-        if (ch0_value > MESH_RC_VECTOR_MAX) ch0_value = MESH_RC_VECTOR_MAX;
-        if (ch1_value < MESH_RC_VECTOR_MIN) ch1_value = MESH_RC_VECTOR_MIN;
-        if (ch1_value > MESH_RC_VECTOR_MAX) ch1_value = MESH_RC_VECTOR_MAX;
-    } else {
-        /* Normal mode: CH0 = X (steering), CH1 = Y (throttle) */
-        ch0_value = x;
-        ch1_value = y;
-    }
-
-    /* Apply channel inversion */
-    if (rc_invert_flags & MESH_RC_INVERT_CH0) {
-        ch0_value = -ch0_value;
-    }
-    if (rc_invert_flags & MESH_RC_INVERT_CH1) {
-        ch1_value = -ch1_value;
-    }
-
-    /* Swap channels if requested */
-    if (rc_invert_flags & MESH_RC_SWAP_CHANNELS) {
-        int16_t tmp = ch0_value;
-        ch0_value = ch1_value;
-        ch1_value = tmp;
-    }
-
-    /* Convert to PWM and set outputs */
-    uint16_t pwm0 = rc_value_to_pwm(ch0_value);
-    uint16_t pwm1 = rc_value_to_pwm(ch1_value);
-
-    gpio_rc_set(0, pwm0);
-    gpio_rc_set(1, pwm1);
-
-    LOG_DBG("RC vector x=%d y=%d -> ch0=%d ch1=%d (pwm %d, %d us)",
-            x, y, ch0_value, ch1_value, pwm0, pwm1);
-}
-
 /**
  * Handle RC vector command (plaintext) - requires PIN auth
  * Format: [x_lo][x_hi][y_lo][y_hi][flags] (5 bytes)
@@ -2675,7 +2610,7 @@ static int rc_vector_handler(const struct bt_mesh_model *model,
     (void)flags; /* Reserved for future use */
 
     /* Apply mixing and set PWM */
-    rc_apply_vector(x, y);
+    rc_drive_apply_vector(x, y);
 
     /* Send event (but not too often - RC commands come fast) */
     static uint32_t last_event_time = 0;
@@ -2685,7 +2620,7 @@ static int rc_vector_handler(const struct bt_mesh_model *model,
         snprintf(event_data, sizeof(event_data),
             "\"from\":\"0x%04x\",\"x\":%d,\"y\":%d,\"mode\":\"%s\"",
             ctx->addr, x, y,
-            rc_drive_mode == MESH_RC_MODE_SKID_STEER ? "skid_steer" : "normal");
+            rc_drive_get_mode() == MESH_RC_MODE_SKID_STEER ? "skid_steer" : "normal");
         jsonl_serial_send_event("rc_vector", event_data);
         last_event_time = now;
     }
@@ -2738,7 +2673,7 @@ static int rc_vector_enc_handler(const struct bt_mesh_model *model,
     int16_t y = (int16_t)(plaintext[2] | (plaintext[3] << 8));
 
     /* Apply mixing and set PWM */
-    rc_apply_vector(x, y);
+    rc_drive_apply_vector(x, y);
 
     return 0;
 }
@@ -2773,8 +2708,8 @@ static int rc_config_handler(const struct bt_mesh_model *model,
         return -EINVAL;
     }
 
-    rc_drive_mode = mode;
-    rc_invert_flags = invert;
+    rc_drive_set_mode(mode);
+    rc_drive_set_invert(invert);
 
     LOG_INF("RC config from 0x%04x: mode=%s invert=0x%02x",
             ctx->addr,
@@ -2885,33 +2820,6 @@ int mesh_hid_send_rc_config(uint16_t dst_addr, uint8_t mode, uint8_t invert)
     net_buf_simple_add_u8(&msg, invert);
 
     return bt_mesh_model_send(&vendor_models[0], &ctx, &msg, NULL, NULL);
-}
-
-/* ========== RC CONFIG GETTERS/SETTERS ========== */
-
-void mesh_hid_set_rc_mode(uint8_t mode)
-{
-    if (mode <= MESH_RC_MODE_SKID_STEER) {
-        rc_drive_mode = mode;
-        LOG_INF("RC mode set to %s",
-                mode == MESH_RC_MODE_SKID_STEER ? "skid_steer" : "normal");
-    }
-}
-
-uint8_t mesh_hid_get_rc_mode(void)
-{
-    return rc_drive_mode;
-}
-
-void mesh_hid_set_rc_invert(uint8_t invert)
-{
-    rc_invert_flags = invert;
-    LOG_INF("RC invert flags set to 0x%02x", invert);
-}
-
-uint8_t mesh_hid_get_rc_invert(void)
-{
-    return rc_invert_flags;
 }
 
 /**

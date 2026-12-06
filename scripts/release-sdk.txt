@@ -1,0 +1,26 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The SDK the published images are built with: nRF Connect SDK v2.5.0.
+#
+# scripts/build-release.sh refuses to build unless each west project named
+# here is checked out at exactly this commit. Named are the manifest
+# repository (west calls it "manifest"; it is the nrf repository) and every
+# project whose revision in that manifest is a tag. A tag can be moved in a
+# local clone and a commit cannot, so these are pinned here; every other
+# project is pinned by the commit the manifest itself names.
+#
+# Each commit is the one the tag in the comment points to in the project's
+# upstream repository (nrfconnect/sdk-nrf, sdk-zephyr, ...; memfault's own
+# repository for memfault-firmware-sdk). Moving to another SDK means
+# changing this file in a commit.
+#
+# project               commit                                    tag
+manifest                1fae141fc6713dd331b797fc96c90dc84552242d  # nrf v2.5.0
+zephyr                  2e2523efe52a7ac89f0567b8798fd857b1e71ae3  # v3.4.99-ncs1
+mcuboot                 289166425805f937abfe9058f57323085ec96523  # v1.10.99-ncs1
+mbedtls                 acea48fc8a5eb227033b55e6ec012731218e257f  # v3.3.0-ncs2
+nrfxlib                 78cc07ed7c9f168c3d6316db5af969ac5f7c977a  # v2.5.0
+trusted-firmware-m      afd54b6bad00c56098cb84a7b79ac72cc44f082b  # v1.8.0-ncs1
+matter                  fd9be717210fa386277f1fdd19115c1ed48ccad0  # v2.5.0
+memfault-firmware-sdk   c374e92a4b9615a00d8ec6d2caf77fc60eff8c3c  # 1.3.3

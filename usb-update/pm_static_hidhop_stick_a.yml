@@ -1,0 +1,57 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# HID-HOP Stick A flash layout for the signed USB update build
+# (-DHIDHOP_USB_UPDATE=ON). Every partition is fixed here so the layout
+# cannot move between builds: the bootloader is written once over the debug
+# pads and must keep finding the application and the stored data in the same
+# places for the life of the unit.
+#
+#   0x00000-0x10000  mcuboot            bootloader (it write-protects itself
+#                                       before it starts the application)
+#   0x10000-0xEC000  mcuboot_primary    the one application slot:
+#     0x10000-0x10200  mcuboot_pad        image header
+#     0x10200-0xEC000  app                the application as linked
+#   0xEC000-0xED000  config_partition   raw device configuration record
+#   0xED000-0x100000 settings_storage   settings / NVS: bonds, FIDO2 records
+#
+# There is no secondary slot: the bootloader runs in single-slot mode and a
+# new image is written into the slot over USB. docs/USB-UPDATES.md has the
+# reasoning; scripts/check_usb_update.sh checks a build against this table.
+mcuboot:
+  address: 0x0
+  end_address: 0x10000
+  size: 0x10000
+  region: flash_primary
+mcuboot_pad:
+  address: 0x10000
+  end_address: 0x10200
+  size: 0x200
+  region: flash_primary
+app:
+  address: 0x10200
+  end_address: 0xec000
+  size: 0xdbe00
+  region: flash_primary
+mcuboot_primary:
+  address: 0x10000
+  end_address: 0xec000
+  size: 0xdc000
+  span: [mcuboot_pad, app]
+  region: flash_primary
+mcuboot_primary_app:
+  address: 0x10200
+  end_address: 0xec000
+  size: 0xdbe00
+  span: [app]
+  region: flash_primary
+config_partition:
+  address: 0xec000
+  end_address: 0xed000
+  size: 0x1000
+  region: flash_primary
+settings_storage:
+  address: 0xed000
+  end_address: 0x100000
+  size: 0x13000
+  region: flash_primary

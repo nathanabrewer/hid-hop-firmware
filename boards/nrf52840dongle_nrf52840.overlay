@@ -1,4 +1,9 @@
 /*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * Board overlay for Raytac MDBT50Q-CX-40 dongle
  * Keep it minimal - just disable what we don't need
  */

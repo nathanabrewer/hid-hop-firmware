@@ -1,12 +1,15 @@
 /*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * BLE Mesh HID Bridge for HID-HOP
  *
  * Provides mesh networking between HID-HOP nodes with:
  * - Node discovery and announcements
  * - Message relay (multi-hop)
  * - Vendor Model for HID commands
- *
- * Copyright (c) 2025 Nathan Brewer
  */
 
 #ifndef MESH_HID_H
@@ -655,34 +658,6 @@ int mesh_hid_send_rc_vector_encrypted(uint16_t dst_addr, int16_t x, int16_t y);
  * @return 0 on success
  */
 int mesh_hid_send_rc_config(uint16_t dst_addr, uint8_t mode, uint8_t invert);
-
-/**
- * Set local RC drive mode
- *
- * @param mode  Drive mode (MESH_RC_MODE_*)
- */
-void mesh_hid_set_rc_mode(uint8_t mode);
-
-/**
- * Get current RC drive mode
- *
- * @return Current drive mode
- */
-uint8_t mesh_hid_get_rc_mode(void);
-
-/**
- * Set local RC channel inversion
- *
- * @param invert  Inversion flags (MESH_RC_INVERT_*)
- */
-void mesh_hid_set_rc_invert(uint8_t invert);
-
-/**
- * Get current RC channel inversion flags
- *
- * @return Current inversion flags
- */
-uint8_t mesh_hid_get_rc_invert(void);
 
 /**
  * Set periodic discovery interval

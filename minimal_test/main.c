@@ -1,4 +1,9 @@
 /*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
  * Minimal boot test - tracks which init stage we reach
  */
 #include <zephyr/kernel.h>

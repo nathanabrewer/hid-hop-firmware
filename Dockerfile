@@ -1,4 +1,7 @@
-# Brewer BLE HID Bridge - Build Environment
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# HID-HOP - Build Environment
 # Supports both ARM64 (Apple Silicon) and AMD64
 
 FROM ubuntu:22.04

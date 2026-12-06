@@ -1,0 +1,35 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Chip file: the one secure element a provisioning build serves.
+#
+# EXAMPLE. The chip below is invented (serial 01 23 A1 B2 C3 D4 E5 F6 EE, the same
+# invented serial as docs/SECURE-ELEMENT-BLE.md). The host tests use it; the
+# provisioning build refuses it.
+#
+# A real chip's file holds that chip's serial number, which is not published, so it
+# is kept outside the repository (or anywhere in the tree as *.chip.txt, which Git
+# ignores) and named at build time:
+#
+#   west build -b hidhop_stick_a ... -- -DHIDHOP_SE_PROVISION=ON \
+#     -DHIDHOP_SE_PROV_CHIP=/path/to/board-01.chip.txt
+#
+# How to fill one in (docs/secure-element/PROVISIONING-STAGE-A.md):
+#   factory_bytes   bytes 0-15 of the configuration zone as read from the chip
+#                   ("atecc_info" in the normal firmware, or "se_prov_status")
+#   factory_sha256  SHA-256 of the whole 128-byte zone as read before any write
+#                   ("config_sha256" from the same commands)
+#   image_sha256    SHA-256 of the configuration image for this chip, as recorded
+#                   by the review of that image
+#   lock_crc        the CRC-16 that Lock(config) carries for that image, as the
+#                   review records it, in wire order (low byte first), the way the
+#                   operator types it in "se_prov_lock_config"
+#
+# scripts/gen_se_prov_image.py fills bytes 0-15 of the image template with
+# factory_bytes, computes the image's SHA-256 and CRC itself, and stops the build
+# unless both equal the recorded values.
+
+factory_bytes  01 23 A1 B2 00 00 60 03 C3 D4 E5 F6 EE 61 55 00
+factory_sha256 9ce6d4bcc1e645f4d3ad1951e5f4f6dd4160265a82310f64793e46ae5955f8e3
+image_sha256   7586f1ac23f96cc878770fda657f8eb841ac1b2911a5d63a01427523f693c3c6
+lock_crc       5752

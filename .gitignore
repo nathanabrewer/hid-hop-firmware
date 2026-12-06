@@ -1,5 +1,10 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+#
 # Build artifacts
 build/
+build-*/
+fido/target/
 *.o
 *.a
 *.elf
@@ -24,10 +29,35 @@ node_modules/
 .claude/
 CLAUDE.md
 
+# Firmware DFU artifacts
+*.zip
+__pycache__/
+
 dist/
+
+# Signing keys are kept outside the repository (~/.hidhop-keys). These
+# patterns are a second guard in case a copy is ever placed in the tree.
+.hidhop-keys/
+*.pem
+*.der
+*.p8
+*.key
+
+# A secure element's chip file holds that chip's serial number, which is not
+# published (format: docs/secure-element/chip.example.txt).
+*.chip.txt
+
+# The reviewed configuration template is source, not a build output.
+!docs/secure-element/dev-config-01.template.hex
 
 # Web flasher artifacts ARE published via GitHub Pages — keep them tracked
 # even though the global *.bin / *.hex rules above would otherwise ignore them.
 !docs/firmware/
 !docs/firmware/zephyr.bin
 !docs/firmware/zephyr.hex
+
+# Mesh bench key files are kept outside the repository (the build refuses one
+# inside the source tree). This pattern is a second guard; the example file,
+# which holds no keys, stays tracked.
+mesh-bench-keys*.txt
+!profiles/mesh-bench-keys.example.txt

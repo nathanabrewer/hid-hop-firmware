@@ -2,6 +2,7 @@
   "name": "hid-hop-tools",
   "version": "1.0.0",
   "description": "HID-HOP serial tools",
+  "license": "Apache-2.0",
   "main": "serial-cli.js",
   "scripts": {
     "cli": "node serial-cli.js",

@@ -1,0 +1,9 @@
+# Copyright 2026 The HID-HOP authors
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_HIDHOP_STICK_A
+
+config BOARD
+	default "hidhop_stick_a"
+
+endif

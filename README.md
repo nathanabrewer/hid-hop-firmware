@@ -5,50 +5,85 @@
 <h1 align="center">HID-HOP Firmware</h1>
 
 <p align="center">
-  <strong>nRF52840 BLE Mesh HID Bridge</strong>
+  <strong>Bluetooth-to-USB keyboard bridge, FIDO2 security key and request signer for the nRF52840</strong>
 </p>
 
 <p align="center">
-  Encrypted keyboard/mouse control over BLE Mesh
+  Open firmware for HID-HOP dongles and the HID-HOP Pro stick
 </p>
 
 <p align="center">
-  <a href="https://nathanabrewer.github.io/hid-hop-firmware/"><strong>⚡ Flash it in your browser →</strong></a>
+  <a href="https://hidhop.dftz.org/"><strong>⚡ Flash it in your browser →</strong></a>
 </p>
+
+> **Bluetooth mesh is now a bench-only build.** Its keys are fixed in the
+> source, so the default build and every published image leave it out. How to
+> pair a phone, what the stick does with other Bluetooth devices, and how
+> published images are checked: [docs/PAIRING.md](docs/PAIRING.md). The mesh
+> sections below describe the bench build (`-DHIDHOP_MESH_BENCH=ON`).
 
 ---
 
 ## 🔌 No-toolchain flashing (Web Flasher)
 
 <p align="center">
-  <a href="https://nathanabrewer.github.io/hid-hop-firmware/">
+  <a href="https://hidhop.dftz.org/">
     <img src="docs/images/flasher.png" width="420" alt="HID-HOP Web Flasher screenshot">
   </a>
 </p>
 
 Don't want to install an SDK and compile? You don't have to. Open the
-**[HID-HOP Web Flasher](https://nathanabrewer.github.io/hid-hop-firmware/)** and pick your dongle:
+**[HID-HOP Web Flasher](https://hidhop.dftz.org/)** and pick your dongle:
 
 - **Drag-and-drop dongles** (Seeed XIAO nRF52840, Makerdiary MDK, Adafruit-bootloader boards):
   download the `.uf2`, double-tap RESET so the dongle mounts as a USB drive, and drag the file on. Done.
 - **Raytac MDBT50Q-CX-40** (Nordic Open DFU): in **Chrome/Edge**, put it in DFU mode (hold button while plugging in),
   click **Connect & Flash**, and pick the serial port. It streams over the Nordic Secure DFU protocol (Web Serial API).
 
-Either way: no `nrfutil`, no Docker, no west. Prefer to build it yourself? See [Building](#build-system) below, or run `scripts/build-release.sh`.
+Either way: no `nrfutil`, no Docker, no west. Prefer to build it yourself? See [Building](#building) below, or run `scripts/build-release.sh`.
+
+The web flasher serves the original keyboard and mesh bridge firmware (built
+May 2026). It does not yet include the FIDO2 security key or request signing
+described below; those are built from source for now.
 
 ---
 
 ## What is HID-HOP?
 
-HID-HOP is a BLE Mesh-based USB HID bridge. Multiple nRF52840 dongles form a self-healing mesh network, allowing you to send encrypted keyboard and mouse commands to any node. Each node appears as a standard USB HID device to its host computer.
+HID-HOP is firmware for a small nRF52840 USB stick that a computer sees as an
+ordinary keyboard, mouse and FIDO2 security key, and that a phone app
+(`hid-hop-ios`) drives over Bluetooth. It follows open standards under its own
+name: USB HID, FIDO2/CTAP 2.1, WebAuthn and RFC 9421 HTTP message signatures.
 
-**Use cases:**
+| Part | State | Where |
+|---|---|---|
+| Keyboard and mouse from the phone over Bluetooth | Seen working on the Raytac dongle and on HID-HOP Pro board 01 | this README |
+| FIDO2 / CTAP 2.1 security key: registration and sign-in in Chrome, PIN, passkeys, credential management | Seen working on the Raytac dongle (2026-11-09); built, not yet seen, on HID-HOP Pro | [docs/FIDO2.md](docs/FIDO2.md) |
+| Sign-in log on the key, pushed to the phone as each sign-in happens | Seen working on the Raytac dongle (2026-11-09) | [docs/audit-log-and-slots.md](docs/audit-log-and-slots.md) |
+| Face ID on the phone as the key's user verification; changing the key's PIN from the phone | Seen working on the Raytac dongle (2026-11-09) | [docs/MILESTONES.md](docs/MILESTONES.md) |
+| Continuous request signing (RFC 9421) after one FIDO2 sign-in, with its own key | Seen working on the Raytac dongle (2026-11-09): about 20 ms per signed request in a burst, about 170 ms sustained | [docs/continuous-signing-design.md](docs/continuous-signing-design.md) |
+| HID-HOP Pro (Stick A) board support: signed boot, updates over USB signed by the project, status light, secure element identification | Seen working on board 01 (2026-11-30). Refusal of bad images: built, not yet run on the board. Keys are not in the secure element yet | [docs/USB-UPDATES.md](docs/USB-UPDATES.md), [docs/SECURE-ELEMENT-STATUS.md](docs/SECURE-ELEMENT-STATUS.md) |
+
+Keys are held in the nRF52840's internal flash on every board today. That is
+not protected hardware storage; [docs/FIDO2.md](docs/FIDO2.md) says what that
+means and what HID-HOP Pro's secure element is planned to change.
+
+The original bridge, still in this firmware, is a BLE Mesh network of
+dongles: multiple nRF52840 dongles form a self-healing mesh network, allowing
+you to send encrypted keyboard and mouse commands to any node. Each node
+appears as a standard USB HID device to its host computer.
+
+**Mesh use cases:**
 - Remote KVM over BLE mesh (no line of sight needed)
 - Multi-room keyboard/mouse control
 - Secure HID injection with E2E encryption
 - IoT control with GPIO integration
 
 ## Features
+
+The FIDO2 security key is an opt-in build (`-DHIDHOP_FIDO2_LAB=ON`,
+[docs/FIDO2.md](docs/FIDO2.md)); the default build does not include it. The
+table below is the mesh bridge.
 
 | Feature | Description |
 |---------|-------------|
@@ -487,7 +522,32 @@ Reserved opcodes: `0x0D` (Tunnel Data), `0x0E` (Tunnel Data Encrypted)
 
 ## License
 
-Copyright (c) 2025 Nathan Brewer. All Rights Reserved.
+Copyright 2026 The HID-HOP authors.
+
+The firmware, the board definitions, the scripts, the tools, the tests and
+the documents in this repository are licensed under the
+[Apache License, Version 2.0](LICENSE). Each source file says so in its
+first lines (`SPDX-License-Identifier: Apache-2.0`).
+
+### Third-party material
+
+The build brings in the following. None of it is part of this repository,
+and each keeps its own licence:
+
+- the [nRF Connect SDK](https://github.com/nrfconnect/sdk-nrf) v2.5.0 and
+  the Zephyr RTOS in it (Apache-2.0). Every image links Nordic's Bluetooth
+  LE controller and multiprotocol service layer (Nordic 5-Clause licence,
+  `LicenseRef-Nordic-5-Clause`) and the nrfx drivers (BSD-3-Clause); the
+  Stick A update builds add MCUboot (Apache-2.0);
+- the Rust crates of the FIDO2 authenticator, with exact versions in
+  `fido/Cargo.lock`: the RustCrypto crates (`p256`, `ecdsa`, `sha2`,
+  `hmac`, `aes` and those they use; MIT or Apache-2.0), `minicbor` (Blue
+  Oak Model License 1.0.0), `subtle` (BSD-3-Clause) and `generic-array`
+  (MIT);
+- `serialport` and its packages for the Node.js tools in `tools/` (MIT),
+  installed by npm;
+- `fido2` (python-fido2: BSD-2-Clause, some parts Apache-2.0 or MPL-2.0)
+  for the host interoperability checks under `scripts/`, installed by pip.
 
 ## Related Projects
 

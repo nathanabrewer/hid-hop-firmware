@@ -1,0 +1,30 @@
+/*
+ * Copyright 2026 The HID-HOP authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * MCUboot on HID-HOP Stick A.
+ *
+ * The two aliases name the board's button and white LED for MCUboot's
+ * button-entry and indication-LED features. Those features are switched on
+ * in child_image/mcuboot.conf, not here: while they are off there, the
+ * aliases are unused and the bootloader touches neither pin.
+ */
+/ {
+	aliases {
+		/* SW1 on P1.09, active low with the internal pull-up. */
+		mcuboot-button0 = &button0;
+		/* D1, white, on P0.06. */
+		mcuboot-led0 = &led0;
+	};
+};
+
+/* The bootloader has no use for the secure element bus or the dimmer. */
+&i2c0 {
+	status = "disabled";
+};
+
+&pwm0 {
+	status = "disabled";
+};
