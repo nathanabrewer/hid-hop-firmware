@@ -194,7 +194,7 @@
   <img src="images/hopguard.png" alt="">
   <div class="brand">HID-HOP, explained</div>
   <a href="./"><span>&larr;</span>HID-HOP home</a>
-  <a href="sticks.html"><span>&#9670;</span>The sticks</a>
+  <a href="sticks.html"><span>&#9670;</span>The Pro</a>
   <a href="#c0"><span>★</span>It's math, not fear</a>
   <a href="#c1"><span>1</span>Signatures, not secrets</a>
   <a href="#c2"><span>2</span>One key per website</a>
@@ -653,7 +653,7 @@
   <h2>Face ID instead of the PIN: taken out</h2>
   <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">I used to let your phone's Face ID stand in for my PIN. Our own security review found a way that could be misused, so I've taken it out of my firmware, and the next version of the app won't offer it. Until something safer is ready, I ask for my PIN.</div></div>
   <p>A new way to approve a sign-in on your phone has been designed and is going through our security review. It is not built yet, and it will go on this page only once we have seen it work.</p>
-  <p>The phone can still <b>change the security-key PIN</b> over the Bluetooth link. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. A test on a computer sends every other command over it and confirms each is refused: that rule is what keeps the phone from signing in, registering, listing your accounts or resetting the key. We saw an earlier version of it work on our test dongle in November; the current version has not been seen on hardware yet. Like the rest of the security key, it is in our test builds only, not yet in a build you can download.</p>
+  <p>The phone can still <b>change the security-key PIN</b> over the Bluetooth link. In firmware that path is limited to exactly four operations: read the retry count, run the key agreement, set the PIN, change the PIN. A test on a computer sends every other command over it and confirms each is refused: that rule is what keeps the phone from signing in, registering, listing your accounts or resetting the key. We saw an earlier version of it work on our test dongle in November; the current version has not been seen on hardware yet. Like the rest of the security key, it is in our test builds only; the ready-made build for your own dongle leaves it out.</p>
   </section>
 
   <!-- 7 -->
@@ -666,15 +666,16 @@
       <tr><th>Attacker</th><th>Result</th><th>Why</th></tr>
       <tr><td>Look-alike phishing site</td><td><span class="pill ok">Stopped</span></td><td>The credential is bound to the real site name, which the browser supplies (chapter 2).</td></tr>
       <tr><td>Website's database is stolen</td><td><span class="pill ok">Stopped</span></td><td>The site holds only public keys and credential IDs; neither can sign.</td></tr>
-      <tr><td>Malware tries to sign in silently</td><td><span class="pill ok">Stopped</span></td><td>Every sign-in needs a physical button press during the request. Seen on our test dongle; builds for users leave out the lab's test switch.</td></tr>
+      <tr><td>Malware tries to sign in silently</td><td><span class="pill ok">Stopped</span></td><td>Every sign-in needs a physical button press during the request. Seen on our test dongle; any build we publish will leave out the lab's test switch.</td></tr>
       <tr><td>Someone alters or replays a request after it's signed (for example a malicious proxy)</td><td><span class="pill ok">Stopped</span></td><td>Digest, signature and nonce checks, verified on hardware (chapter 4). Applies to sites that check continuous signatures. (On the open network, HTTPS already prevents tampering.)</td></tr>
       <tr><td>Stranger within Bluetooth range</td><td><span class="pill no">Not yet · fix next</span></td><td>Requiring a bonded, encrypted link for the key's commands is built but not yet checked on hardware, and today's firmware is built on an older Bluetooth software stack that has published flaws reachable over the air. Both are next.</td></tr>
       <tr><td>Thief steals your session cookie</td><td><span class="pill part">Depends on the site</span></td><td>Useless on sites using continuous signing. On ordinary sites a stolen cookie works as it always has.</td></tr>
       <tr><td>Thief has your key but not your PIN</td><td><span class="pill part">Mostly stopped</span></td><td>8 guesses, then locked. Where a site uses the key as a second factor without a PIN, they'd still need your password.</td></tr>
       <tr><td>Malware on your computer during an open signing session</td><td><span class="pill part">Limited</span></td><td>It could get requests signed for that one site until the session ends (≤ 8 h, button press, or unplug). Every session is logged.</td></tr>
-      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a dedicated secure element, built to resist lab extraction, and it is built to start only signed firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it is on HID-HOP Lite; moving it into the secure element is the step being finished. <a href="sticks.html">The two sticks compared.</a></td></tr>
+      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a dedicated secure element, built to resist lab extraction, and it is built to start only signed firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it was on our test dongle; moving it into the secure element is the step being finished. <a href="sticks.html">How the Pro compares.</a></td></tr>
       <tr><td>You lose the key</td><td><span class="pill next">Next: backup &amp; recovery</span></td><td>Backup and recovery are on the roadmap. Today, register a second key on important accounts.</td></tr>
     </table>
+    <div class="why"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</div>
   </section>
 
   <!-- 8 -->
@@ -713,6 +714,7 @@
       </div>
     </div>
     <div class="why"><b>Bottom line:</b> HID-HOP is built on industry standards (FIDO2 / CTAP 2.1, RFC 9421), and its security-key protections have been seen working on a test dongle. The Bluetooth side is not finished, and nothing is for sale yet. The HID-HOP Pro stick, with a secure chip made to keep the secret safe even from someone with lab equipment, is built and in testing. Until it has had an outside review, use HID-HOP as a <b>second</b> key alongside one you already trust.</div>
+    <div class="why"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</div>
     <p class="foot">Sources: hid-hop-firmware <code>fido/authenticator</code>, <code>src/</code>, <code>docs/MILESTONES.md</code> · hid-hop-ios <code>BLEManager.swift</code>, <code>SecurityExperience.swift</code>. Written versions: <code>explainers/</code> and <code>technical/</code> in our docs, not published yet.</p>
   </section>
 </main>
