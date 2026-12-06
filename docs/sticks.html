@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HID-HOP Lite and HID-HOP Pro: two sticks, one open firmware</title>
-<meta name="description" content="HID-HOP comes as two sticks running the same open firmware. Pro adds a secure element and, bought from us, runs only signed firmware. Here is the difference, and why open firmware is sold locked.">
+<title>HID-HOP Pro, or a dongle you own: one open firmware</title>
+<meta name="description" content="HID-HOP Pro is our stick, with a secure element and, bought from us, only signed firmware. The same open firmware can go on a dongle you already own. Here is the difference, and why open firmware is sold locked.">
 <link rel="icon" href="images/hopguy.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -59,13 +59,14 @@
 
 <main>
 <div class="page-top">
-  <h1><span>Two sticks.</span><span class="two">One open firmware.</span></h1>
-  <p class="lede">HID-HOP Lite is the low-cost way in. HID-HOP Pro adds a secure element chip and, when it comes from us, is locked so that only signed firmware runs on it. Both run the same firmware, and anyone can read it.</p>
-  <p class="note">Neither stick is for sale yet. The first ten Pro boards exist; one has been brought up so far. Prices on this page are aims, not offers.</p>
+  <h1><span>Our stick, or yours.</span><span class="two">One open firmware.</span></h1>
+  <p class="lede">HID-HOP Pro is our stick. It has a secure element chip and, when it comes from us, is locked so that only signed firmware runs on it. The firmware is open for anyone to read, and you can build it for a dongle you already own.</p>
+  <p class="note">The Pro is not for sale yet. The first ten Pro boards exist; one has been brought up so far.</p>
+  <p class="note"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
 </div>
 
 <section id="both">
-  <h2>What both sticks do</h2>
+  <h2>What the stick does</h2>
   <div class="more">
     <div>
       <h3>Your phone types for you</h3>
@@ -73,7 +74,7 @@
     </div>
     <div>
       <h3>A security key</h3>
-      <p>The same stick signs you in to sites that accept a FIDO2 security key or a passkey, with a press of its button.</p>
+      <p>The stick also signs you in to sites that accept a FIDO2 security key or a passkey, with a press of its button.</p>
     </div>
     <div>
       <h3>Open firmware</h3>
@@ -83,27 +84,27 @@
 </section>
 
 <section id="which">
-  <h2>Which is which</h2>
-  <p class="intro">The difference is one chip, and what that chip makes possible.</p>
+  <h2>Our stick or yours</h2>
+  <p class="intro">The difference is one chip, and who decides what firmware runs.</p>
   <div class="pair-cards">
-    <div class="cardbox">
-      <h3>HID-HOP Lite</h3>
-      <p class="price">Aiming for $20 to $25 <small>planned</small></p>
-      <ul>
-        <li>No secure element. Keys are kept in the main chip's memory.</li>
-        <li>Stops phishing and leaked passwords, the attacks that reach most people.</li>
-        <li>Does not stop someone who takes the stick and has laboratory tools.</li>
-        <li>The firmware already runs on some nRF52840 dongles you can buy today. <a href="flash.html">The web flasher</a> is paused until a fixed build is ready.</li>
-      </ul>
-    </div>
     <div class="cardbox pro">
       <h3>HID-HOP Pro</h3>
-      <p class="price">Aiming for $89 <small>planned</small></p>
+      <p class="price">Not for sale yet</p>
       <ul>
         <li>A secure element chip on the board, made to hold keys that cannot be read back out.</li>
         <li>Bought from us, it runs only firmware we signed.</li>
         <li>A bare circuit board whose edge is the USB plug, with one button and two lights.</li>
         <li>On the first boards the secure element is detected and identified. Keys are not kept in it yet.</li>
+      </ul>
+    </div>
+    <div class="cardbox">
+      <h3>A dongle you already own</h3>
+      <p class="price">Not sold by us</p>
+      <ul>
+        <li>An off-the-shelf nRF52840 dongle, or a board you made.</li>
+        <li>No secure element, and nothing locked: it runs whatever firmware you load.</li>
+        <li>Does not stop someone who takes it and has laboratory tools.</li>
+        <li><a href="flash.html">Our ready-made build</a> is paused until a fixed build is ready.</li>
       </ul>
     </div>
   </div>
@@ -146,7 +147,6 @@
         <th scope="col">Password and app codes</th>
         <th scope="col">Passkeys synced by a cloud account</th>
         <th scope="col">A certified security key</th>
-        <th scope="col" class="ours">HID-HOP Lite</th>
         <th scope="col" class="ours">HID-HOP Pro, design goal</th>
       </tr>
     </thead>
@@ -157,12 +157,10 @@
         <td><span class="v yes">Protected</span></td>
         <td><span class="v yes">Protected</span></td>
         <td><span class="v yes">Protected</span></td>
-        <td><span class="v yes">Protected</span></td>
       </tr>
       <tr>
         <th scope="row">A leaked password database <small>Your password turns up in a breach</small></th>
         <td><span class="v part">Partly <small>codes help</small></span></td>
-        <td><span class="v yes">Protected</span></td>
         <td><span class="v yes">Protected</span></td>
         <td><span class="v yes">Protected</span></td>
         <td><span class="v yes">Protected</span></td>
@@ -173,12 +171,10 @@
         <td><span class="v no">Exposed <small>the keys sync with the account</small></span></td>
         <td><span class="v yes">Protected</span></td>
         <td><span class="v yes">Protected</span></td>
-        <td><span class="v yes">Protected</span></td>
       </tr>
       <tr>
         <th scope="row">Malware on your computer <small>It can use a session you opened. It cannot copy the key.</small></th>
         <td><span class="v no">Exposed</span></td>
-        <td><span class="v part">Partly</span></td>
         <td><span class="v part">Partly</span></td>
         <td><span class="v part">Partly</span></td>
         <td><span class="v part">Partly</span></td>
@@ -188,7 +184,6 @@
         <td><span class="v na">Does not apply</span></td>
         <td><span class="v na">Does not apply</span></td>
         <td><span class="v yes">Protected</span></td>
-        <td><span class="v no">Exposed</span></td>
         <td><span class="v yes">Protected <small>secure element</small></span></td>
       </tr>
       <tr>
@@ -196,7 +191,6 @@
         <td><span class="v na">Does not apply</span></td>
         <td><span class="v na">Does not apply</span></td>
         <td><span class="v yes">Protected</span></td>
-        <td><span class="v no">Exposed</span></td>
         <td><span class="v yes">Protected <small>signed firmware, closed port</small></span></td>
       </tr>
       <tr>
@@ -205,14 +199,12 @@
         <td><span class="v no">No</span></td>
         <td><span class="v no">Usually no</span></td>
         <td><span class="v yes">Yes</span></td>
-        <td><span class="v yes">Yes</span></td>
       </tr>
       <tr>
         <th scope="row">Certified or audited by someone outside</th>
         <td><span class="v na">Does not apply</span></td>
         <td><span class="v yes">Yes</span></td>
         <td><span class="v yes">Yes</span></td>
-        <td><span class="v no">Not yet</span></td>
         <td><span class="v part">Planned</span></td>
       </tr>
     </tbody>
@@ -236,7 +228,7 @@
     </div>
     <div>
       <h3>Read the firmware</h3>
-      <p>The source for both sticks, the security key and the update checks.</p>
+      <p>The source for the stick and for your own dongle, the security key and the update checks.</p>
       <a href="https://github.com/nathanabrewer/hid-hop-firmware">Source on GitHub</a>
     </div>
   </div>
@@ -247,6 +239,7 @@
   <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The sticks</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a></p></nav>
   <p>HID-HOP is a prototype made by one person. It is not FIDO Certified and has not had an outside security audit. On the first Pro boards, keys are kept in the main chip's memory, not in the secure element. Register it as a second key next to one you already trust.</p>
   <p>HID-HOP supports open standards under its own name: FIDO2, WebAuthn and USB HID. It is not affiliated with any other maker of security keys or password managers.</p>
+  <p><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
 </footer>
 
 </div>
