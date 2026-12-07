@@ -74,7 +74,7 @@
   <div class="pair-cards">
     <div class="cardbox pro">
       <h3>A HID-HOP Pro from us</h3>
-      <p>The white board with HOP Guard printed on the back. It is built to start only firmware we signed.</p>
+      <p>The white board with HOP Guard printed on the back. It is built to start only firmware we signed; we haven't yet seen it refuse firmware we didn't.</p>
       <p class="go"><a href="#pro">Signed updates for Pro</a></p>
     </div>
     <div class="cardbox">
@@ -83,14 +83,14 @@
       <p class="go"><a href="#open">About our build</a></p>
     </div>
   </div>
-  <p class="note" style="margin-top:1.6rem">The two do not mix: a Pro stick from us is built not to run firmware we did not sign. That is the lock doing its job, not a fault.</p>
+  <p class="note" style="margin-top:1.6rem">The two do not mix: a Pro stick from us is built not to run firmware we did not sign, though we haven't yet seen it refuse one.</p>
   <p class="note" style="margin-top:1rem"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
 </section>
 
 <section id="pro">
   <h2>HID-HOP Pro: signed firmware from us</h2>
   <div class="prose">
-    <p>Each Pro release will be one file, signed with our release key. The stick checks that signature every time it starts, and is built not to run firmware we did not sign; the tests that hand it a bad update are next. We plan to publish the source of each release beside it, so you can read exactly what was signed.</p>
+    <p>Each Pro release will be one file, signed with our release key. The stick is built to check that signature every time it starts and not to run firmware we did not sign. We've seen it start firmware signed with our development key; the tests that hand it a bad update are next. We plan to publish the source of each release beside it, so you can read exactly what was signed.</p>
     <ol class="steps">
       <li><b>Get the signed release</b><span>Signed Pro releases will be listed here. None is published yet: the one board brought up so far runs firmware signed with a development key.</span></li>
       <li><b>Put the stick in update mode</b><span>Hold its button while you plug it in. A bright, steady white light means it is waiting for firmware over USB.</span></li>
