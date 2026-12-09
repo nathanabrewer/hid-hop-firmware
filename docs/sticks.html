@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HID-HOP Pro, or a dongle you own: one open firmware</title>
-<meta name="description" content="HID-HOP Pro is our stick, with a secure element, built so that a stick from us runs only signed firmware. The same open firmware can go on a dongle you already own. Here is the difference, and why a Pro from us will be locked.">
+<meta name="description" content="HID-HOP Pro is our stick, with a secure element, built so that a stick from us starts only firmware we signed. The same open firmware can go on a dongle you already own. Here is the difference, and why a Pro from us will take only our firmware.">
 <link rel="icon" href="images/hopguy.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,7 +60,7 @@
 <main>
 <div class="page-top">
   <h1><span>Our stick, or yours.</span><span class="two">One open firmware.</span></h1>
-  <p class="lede">HID-HOP Pro is our stick. It has a secure element chip and is built so that, when it comes from us, only firmware we signed runs on it. The firmware is open for anyone to read, and you can build it for a dongle you already own.</p>
+  <p class="lede">HID-HOP Pro is our stick. It has a secure element chip and is built so that, when it comes from us, it starts only firmware we signed; we haven't yet seen it refuse firmware we didn't. The firmware is open for anyone to read, and you can build it for a dongle you already own.</p>
   <p class="note">The Pro is not for sale yet. The first ten Pro boards exist; one has been brought up so far.</p>
   <p class="note"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
 </div>
@@ -93,7 +93,7 @@
       <p class="price">Not for sale yet</p>
       <ul>
         <li>A secure element chip on the board, made to hold keys that cannot be read back out.</li>
-        <li>From us, it is built to run only firmware we signed.</li>
+        <li>From us, it is built to start only firmware we signed; we haven't yet seen it refuse firmware we didn't.</li>
         <li>A bare circuit board whose edge is the USB plug, with one button and two lights.</li>
         <li>On the first boards the secure element is detected and identified. Keys are not kept in it yet.</li>
       </ul>
@@ -121,20 +121,20 @@
 </section>
 
 <section id="locked">
-  <h2>Open firmware, locked stick</h2>
-  <p class="intro">A Pro stick that comes from us will be locked. That is not because anything is hidden.</p>
+  <h2>Open firmware, signed start</h2>
+  <p class="intro">A Pro stick that comes from us will start only firmware we signed. That is not because anything is hidden.</p>
   <div class="split">
     <div>
-      <h3>Why it will be locked</h3>
+      <h3>Why it will take only our firmware</h3>
       <p>A security key is worth trusting only if nobody who handled it before you, or who borrows it for a minute, could have put different firmware on it. So a Pro stick from us will start only firmware we have signed, and its programming port will be closed.</p>
-      <p>Open tells you what the stick runs. Locked tells you it is still running that.</p>
+      <p>A Pro is one bought from the project. A closed debug port doesn't show that a stick is a Pro: a dev kit can be made to look like one. The only real check is to erase it, write the published release loader, read it back, and close the port yourself.</p>
     </div>
     <div>
       <h3>Build your own</h3>
-      <p>The source is public under Apache-2.0. Build it, change it, and put it on a dongle you already own or a board you made. A stick you build answers to you: your signing key, your decision about locking it.</p>
+      <p>The source is public under Apache-2.0, and the board designs under CERN-OHL-P-2.0 in <a href="https://github.com/nathanabrewer/hid-hop-stick">hid-hop-stick</a>. Build it, change it, and put it on a dongle you already own or a board you made. A stick you build answers to you: your signing key, your decision about locking it.</p>
     </div>
   </div>
-  <p class="note" style="margin-top:1.6rem">Where this stands: the first Pro board we brought up starts signed firmware and has taken a signed update over USB. The tests that hand one a bad update, to watch it refuse, are still to be run on the board. Closing the programming port for good needs a newer revision of the radio module than those ten boards carry, which is one reason they are test units.</p>
+  <p class="note" style="margin-top:1.6rem">Where this stands: Pro isn't built yet. Our bench boards are built to check a development signature at every start. We have seen a signed image start, and one board has taken a signed update over USB; we have not yet seen an unsigned one refused. Closing the programming port for good needs a newer revision of the radio module than those ten boards carry, which is one reason they are test units.</p>
 </section>
 
 <section id="compare">
@@ -237,7 +237,7 @@
 </main>
 
 <footer>
-  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The Pro</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a></p></nav>
+  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The Pro</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a><a href="https://github.com/nathanabrewer/hid-hop-stick">Boards</a></p></nav>
   <p>HID-HOP is a prototype made by one person. It is not FIDO Certified and has not had an outside security audit. On the first Pro boards, keys are kept in the main chip's memory, not in the secure element. Register it as a second key next to one you already trust.</p>
   <p>HID-HOP supports open standards under its own name: FIDO2, WebAuthn and USB HID. It is not affiliated with any other maker of security keys or password managers.</p>
   <p><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>

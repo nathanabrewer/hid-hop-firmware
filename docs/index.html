@@ -239,7 +239,7 @@
   <p class="intro">HOP Guard works the door, so here is who is in. We only say something works if we have seen it work on real hardware.</p>
   <div class="list">
     <div class="in">
-      <h3>On the list <small>seen working on the Pro stick</small></h3>
+      <h3>On the list <small>seen working on our bench board, the Pro design</small></h3>
       <ul>
         <li>Shows up on a computer as a keyboard, mouse and security key</li>
         <li>Pairs with an iPhone using a code the stick types</li>
@@ -262,7 +262,7 @@
         <ul>
           <li>AutoFill on the iPhone</li>
           <li>Password and one-time code typed after the username</li>
-          <li>Security key sign-in on the Pro stick itself</li>
+          <li>Security key sign-in on the bench board itself</li>
           <li>Refusing firmware we did not sign</li>
           <li>Choosing how bright the lights are, or turning them off</li>
         </ul>
@@ -314,7 +314,7 @@
 
 <section id="sticks">
   <h2>Our stick, or yours</h2>
-  <p class="intro">One firmware, open for anyone to read and build: on our Pro stick, or on a dongle you already own. The Pro is not for sale yet.</p>
+  <p class="intro">One firmware, open for anyone to read and build: on our Pro stick, or on a dongle you already own. Pro isn't built yet; what we have are bench boards of its design. It is not for sale.</p>
   <div class="pair-cards">
     <div class="cardbox pro">
       <h3>HID-HOP Pro</h3>
@@ -323,7 +323,7 @@
         <li>Your phone types into any computer</li>
         <li>Built to be a security key; sign-in not yet seen on it</li>
         <li>A secure element chip on the board</li>
-        <li>From us, it is built to run only firmware we signed</li>
+        <li>From us, it is built to start only firmware we signed; we haven't yet seen it refuse firmware we didn't</li>
       </ul>
     </div>
     <div class="cardbox">
@@ -338,7 +338,7 @@
     </div>
   </div>
   <p class="note" style="margin-top:1.8rem"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
-  <p style="margin-top:1.4rem"><a href="sticks.html">Compare them, and read why a Pro from us will be locked</a></p>
+  <p style="margin-top:1.4rem"><a href="sticks.html">Compare them, and read why a Pro from us will take only our firmware</a></p>
 </section>
 
 <section id="more">
@@ -346,7 +346,7 @@
   <div class="more">
     <div>
       <h3>Read the firmware</h3>
-      <p>The firmware is open source under the Apache-2.0 licence, including the security key, request signing and the update checks.</p>
+      <p>The firmware is open source under the Apache-2.0 licence, including the security key, request signing and the update checks. The stick's board designs are open too, under CERN-OHL-P-2.0, in <a href="https://github.com/nathanabrewer/hid-hop-stick">hid-hop-stick</a>.</p>
       <a href="https://github.com/nathanabrewer/hid-hop-firmware">Source on GitHub</a>
     </div>
     <div>
@@ -364,7 +364,7 @@
 </main>
 
 <footer>
-  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The Pro</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a></p></nav>
+  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The Pro</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a><a href="https://github.com/nathanabrewer/hid-hop-stick">Boards</a></p></nav>
   <p>HID-HOP is a prototype made by one person. It is not FIDO Certified and has not had an outside security audit. On these first boards, keys are kept in the main chip's memory, not in the secure element. Register it as a second key next to one you already trust.</p>
   <p>HID-HOP supports open standards under its own name: FIDO2, WebAuthn and USB HID. It is not affiliated with any other maker of security keys or password managers.</p>
   <p><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
