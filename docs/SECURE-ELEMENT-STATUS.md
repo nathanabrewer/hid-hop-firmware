@@ -1,7 +1,8 @@
 # Secure element: what the firmware does with it today
 
 Written 2026-11-30, revised the same day after the first hardware run and
-after the signing path and the provisioning build were added. Words used as
+after the signing path and the provisioning build were added; section 2
+updated 2026-12-09 for the signed start. Words used as
 in `GOALS.md`: **verified** (seen on real hardware), **built** (written and
 tested in software only), **proposed**.
 
@@ -50,9 +51,11 @@ still where the table says.
 
 All "flash" below is the nRF52840's internal flash. It is not encrypted. The
 build does not close the debug port (`CONFIG_NRF_APPROTECT_LOCK` is not set),
-and nothing verifies the firmware image, so anything in flash can be read by
-whoever holds the board and a debug probe, or by any code that runs in the
-firmware. "Element" is the ATECC608B.
+so anything in flash can be read by whoever holds the board and a debug probe,
+or by any code that runs in the firmware. Signed start: in the signed Stick A
+build (`-DHIDHOP_USB_UPDATE=ON`), MCUboot checks a development signature at
+every start, seen on board 01. An unsigned image has not yet been seen refused.
+"Element" is the ATECC608B.
 
 | Secret | Where it is | What protects it | In the element? |
 |---|---|---|---|
@@ -69,7 +72,7 @@ firmware. "Element" is the ATECC608B.
 | Mesh per-peer session keys | RAM only, derived from the access PIN and exchanged challenges | Lost at power-off | No |
 | Activity (audit) log: 64 records with site hash, result, counters | Settings store, `fido/log/NN`, `fido/logmeta`, `fido/tanch` | Nothing. Records are not signed or chained; firmware that can write flash can rewrite them | No |
 | Attestation key | Does not exist. Attestation format is "none"; the AAGUID is the "HID-HOP" model value, the key's own claim (FIDO2.md, AAGUID); signature counter is fixed at 0 | n/a | No |
-| Firmware signing or bootloader key | Does not exist on Stick A: no bootloader, image at address 0 | n/a | No |
+| Firmware signing key (development) | Its private half is not on the stick: it stays with whoever builds the image. The bootloader (MCUboot, signed build only) holds the public half and checks the image with it at every start | The stick never holds the private half | No |
 
 Random numbers for all of the above come from the nRF52840's generator
 (`sys_csrand_get`). The element's generator is not used; see section 4.
