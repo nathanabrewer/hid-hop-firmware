@@ -677,7 +677,9 @@ static void test_frame_permitted(void)
     CHECK(!permitted_cmd(0x17, 0x81, 0x00, 0x00, NULL, 0)); /* data zone, no CRC */
     CHECK(!permitted_cmd(0x17, 0x02, 0x00, 0x00, NULL, 0)); /* slot 0 lock */
     CHECK(!permitted_cmd(0x17, 0x00, 0x52, 0x57, NULL, 0)); /* CRC bytes swapped */
-    CHECK(!permitted_cmd(0x17, 0x00, 0x91, 0xB8, NULL, 0)); /* CRC of the unrevised image */
+    /* The example chip with DEV-CONFIG-01's unrevised byte 30 (90, not 9F): the
+     * CRC an earlier review would have carried. */
+    CHECK(!permitted_cmd(0x17, 0x00, 0x81, 0x84, NULL, 0));
     CHECK(!permitted_cmd(0x40, 0x04, 0x01, 0x00, NULL, 0)); /* create in slot 1 */
     CHECK(!permitted_cmd(0x40, 0x04, 0xFF, 0xFF, NULL, 0)); /* create into TempKey */
     CHECK(!permitted_cmd(0x40, 0x0C, 0x00, 0x00, NULL, 0)); /* create with digest */
