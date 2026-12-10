@@ -62,7 +62,7 @@
 <main>
 <div class="page-top">
   <h1><span>My secure element.</span><span class="two">What it can do, and what I do with it.</span></h1>
-  <p class="lede">On the Pro board there's a second, smaller chip beside my main one: a secure element. It's made to keep keys where nothing can read them out. Here is everything it can do. The honest part first: today I keep no keys in it, so it protects nothing yet.</p>
+  <p class="lede">On the Pro board there's a second, smaller chip beside my main one: a secure element. It's made to keep keys so they can't simply be read back out of it. Here is everything it can do. The honest part first: today I keep no keys in it, so it protects nothing yet.</p>
   <p class="note">This page is about our Pro bench boards, which carry Microchip's ATECC608B. The Pro is not for sale yet.</p>
   <p class="note"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
 </div>
@@ -73,20 +73,20 @@
   <div class="split">
     <div>
       <h3>What I've done with it</h3>
-      <p>On our first bench board, on November 30, 2026, I woke the chip, read which chip it is and how its settings are set, and asked it for a random number. That is all I do with it. It's why <a href="./#status">the guest list</a> says the secure element is detected and identified, and no more.</p>
+      <p>On our first bench board, on November 30, 2026, I woke the chip, read which chip it is and how its settings are set, and asked it for a random number. The same day we wrote a test set of settings into it and read them back; we didn't lock it, and it holds no key. That is all that has been done with it. It's why <a href="./#status">the guest list</a> says the secure element is detected and identified, and no more.</p>
       <p>None of what I read is secret. Anyone who can reach the chip's two wires can read the same things.</p>
     </div>
     <div>
       <h3>Where my keys really are</h3>
-      <p>Every key I hold is in my main chip's memory, not in the secure element: the secret my security-key sign-ins are made from, the records of your passkeys, your PIN check, my Bluetooth pairings and my Bluetooth access PIN. On these bench boards, anyone who holds me with a programmer can read that memory.</p>
+      <p>Every key I hold is in my main chip's memory, not in the secure element: the secrets my security-key sign-ins are made from, the records of your passkeys, your PIN check, my Bluetooth pairings, my Bluetooth access PIN, and the key for a signing session while one is open. On these bench boards, anyone who holds me with a programmer can read that memory.</p>
       <p>So if someone takes one of our bench boards today, they get exactly what they would get from a dongle with no secure element at all.</p>
     </div>
   </div>
 </section>
 
 <section id="can">
-  <h2>Everything the chip can do</h2>
-  <p class="intro">Each thing its maker says it can do, and what I do with it today.</p>
+  <h2>What the chip can do</h2>
+  <p class="intro">The main things its maker says it can do, and what I do with each of them today.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="What the secure element can do, and what HID-HOP does with it">
   <table class="can">
     <thead>
@@ -134,12 +134,12 @@
       </tr>
       <tr>
         <th scope="row">Lock its settings so they can never change</th>
-        <td><span class="v na">Never done by us <small>that's your choice, and it can't be undone</small></span></td>
+        <td><span class="v na">Never done by us <small>that's your choice, and it can't be undone. My firmware has no way to do it yet.</small></span></td>
       </tr>
     </tbody>
   </table>
   </div>
-  <p class="source">What the chip can do: Microchip, <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/SCBU/ProductDocuments/DataSheets/ATECC608B-CryptoAuthentication-Device-Summary-Data-Sheet-DS40002239B.pdf">ATECC608B summary data sheet, DS40002239B</a>, pages 1, 5 and 6. What I do with it: the firmware's own notes on the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">SECURE-ELEMENT-STATUS.md</a>, and the bootloader's settings in the same repository.</p>
+  <p class="source">What the chip can do: Microchip, <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/SCBU/ProductDocuments/DataSheets/ATECC608B-CryptoAuthentication-Device-Summary-Data-Sheet-DS40002239B.pdf">ATECC608B summary data sheet, DS40002239B</a>, pages 1, 5 and 6. What I do with it: the firmware's own notes on the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">SECURE-ELEMENT-STATUS.md</a>, and the bootloader's settings in the same repository. Locking first, the test pattern and laboratory attacks: the firmware's plan for the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/STICK-A-FIRMWARE-PLAN.md">STICK-A-FIRMWARE-PLAN.md</a>, sections 4.1 and 4.5.</p>
 </section>
 
 <section id="why">
@@ -151,7 +151,8 @@
     </div>
     <div>
       <h3>What it won't do, even then</h3>
-      <p>A secure element doesn't decide who may ask it to use a key. Firmware on my main chip can ask. So even once my keys sit behind it, someone who takes me and opens my main chip could use a key for as long as they hold me. What the chip is meant to add is that they couldn't copy the key out and keep it. That is the design; none of it is built yet.</p>
+      <p>A secure element can't tell my firmware from anyone else's code on my main chip: whatever runs there can ask it to use a key. So even once my keys sit behind it, someone who takes me and opens my main chip could, while they hold me, work out the key for each of your sign-ins they know about, every passkey I keep included, and keep those keys afterwards. Keys the chip makes inside itself are different: those never leave it, so they can be used only while someone holds me. What the chip is meant to add for your sign-ins is narrower: the secret they come from stays inside it, so a copy of my memory alone isn't enough. That is the design; none of it is built yet.</p>
+      <p>It isn't proof against a laboratory either: published laser attacks have read secrets out of this family of chips.</p>
     </div>
   </div>
 </section>
@@ -160,7 +161,7 @@
   <h2>What we plan to use it for</h2>
   <p class="intro">None of this is built. When one of these is seen working on a real board, it goes on the guest list with the board and the date.</p>
   <ul class="plain">
-    <li>Keeping the secret my security-key sign-ins are made from behind the chip, so it can't be copied out.</li>
+    <li>Keeping the secret my security-key sign-ins are made from inside the chip, so a copy of my memory alone isn't enough to make them. Someone who opens my main chip while holding me could still work out the keys for sign-ins they know about, and keep them.</li>
     <li>A count for each sign-in that only goes up, from the chip's own counters.</li>
     <li>Letting the chip itself count wrong PIN tries. How this would work isn't settled.</li>
   </ul>
@@ -181,7 +182,7 @@
     </div>
     <div>
       <h3>Read the notes</h3>
-      <p>The firmware's own notes on the chip: every command it sends, and where every secret lives.</p>
+      <p>The firmware's own notes on the chip: every command it sends to it.</p>
       <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">Notes on GitHub</a>
     </div>
   </div>
