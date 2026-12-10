@@ -134,12 +134,12 @@
       </tr>
       <tr>
         <th scope="row">Lock its settings so they can never change</th>
-        <td><span class="v na">Never done by us <small>that's your choice, and it can't be undone. My firmware has no way to do it yet.</small></span></td>
+        <td><span class="v na">Never done by us <small>that's your choice, and it can't be undone. You can't do it yet: we haven't built a way for you to.</small></span></td>
       </tr>
     </tbody>
   </table>
   </div>
-  <p class="source">What the chip can do: Microchip, <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/SCBU/ProductDocuments/DataSheets/ATECC608B-CryptoAuthentication-Device-Summary-Data-Sheet-DS40002239B.pdf">ATECC608B summary data sheet, DS40002239B</a>, pages 1, 5 and 6. What I do with it: the firmware's own notes on the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">SECURE-ELEMENT-STATUS.md</a>, and the bootloader's settings in the same repository. Locking first, the test pattern and laboratory attacks: the firmware's plan for the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/STICK-A-FIRMWARE-PLAN.md">STICK-A-FIRMWARE-PLAN.md</a>, sections 4.1 and 4.5.</p>
+  <p class="source">What the chip can do: Microchip, <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/SCBU/ProductDocuments/DataSheets/ATECC608B-CryptoAuthentication-Device-Summary-Data-Sheet-DS40002239B.pdf">ATECC608B summary data sheet, DS40002239B</a>, pages 1, 5 and 6. What I do with it: the firmware's own notes on the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">SECURE-ELEMENT-STATUS.md</a>, and the bootloader's settings in the same repository. Locking first and the test pattern: the firmware's plan for the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/STICK-A-FIRMWARE-PLAN.md">STICK-A-FIRMWARE-PLAN.md</a>, sections 4.1 and 4.5.</p>
 </section>
 
 <section id="why">
@@ -151,8 +151,8 @@
     </div>
     <div>
       <h3>What it won't do, even then</h3>
-      <p>A secure element can't tell my firmware from anyone else's code on my main chip: whatever runs there can ask it to use a key. So even once my keys sit behind it, someone who takes me and opens my main chip could, while they hold me, work out the key for each of your sign-ins they know about, every passkey I keep included, and keep those keys afterwards. Keys the chip makes inside itself are different: those never leave it, so they can be used only while someone holds me. What the chip is meant to add for your sign-ins is narrower: the secret they come from stays inside it, so a copy of my memory alone isn't enough. That is the design; none of it is built yet.</p>
-      <p>It isn't proof against a laboratory either: published laser attacks have read secrets out of this family of chips.</p>
+      <p>A secure element can't stop code on my main chip from asking it to use a key; at most it can ask for a secret first, such as one made from your PIN, and whether I'll do that isn't settled. So even once my keys sit behind it, someone who takes me and opens my main chip could, while they hold me, work out the key for each of your sign-ins they know about, every passkey I keep included, and keep those keys afterwards. Keys the chip makes inside itself are different: those never leave it, so they can be used only while someone holds me. What the chip is meant to add for your sign-ins is narrower: the secret they come from stays inside it, so a copy of my memory alone isn't enough. That is the design; none of it is built yet.</p>
+      <p>It isn't proof against a well-equipped laboratory either.</p>
     </div>
   </div>
 </section>
