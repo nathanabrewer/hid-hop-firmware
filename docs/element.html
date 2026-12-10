@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HID-HOP Pro's secure element: what it can do, and what it does today</title>
+<meta name="description" content="The HID-HOP Pro board carries a secure element chip. Here is everything the chip can do, from its maker's datasheet, and what HID-HOP does with it today: it identifies the chip, and keeps no keys in it yet.">
+<link rel="icon" href="images/hopguy.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bungee&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<script>try{if(localStorage.getItem("hidhop-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
+<style>
+  .split { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.5rem; }
+  .split > * { min-width: 0; }
+  .split p { margin: 0 0 0.9rem; }
+
+  .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--card); }
+  table.can { border-collapse: collapse; width: 100%; }
+  table.can th, table.can td { text-align: left; padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.can tr:last-child th, table.can tr:last-child td { border-bottom: 0; }
+  table.can thead th { font-size: 0.9rem; color: var(--soft); vertical-align: bottom; }
+  table.can thead th.ours { color: var(--ink); border-bottom: 3px solid var(--hop); }
+  table.can tbody th { font-weight: 400; width: 50%; }
+  /* Each answer is a word first; the colour only repeats it. */
+  .v { font-weight: 700; }
+  .v small { display: block; font-weight: 400; color: var(--soft); }
+  .v.yes { color: var(--yes); }
+  .v.part { color: var(--part); }
+  .v.no { color: var(--no); }
+  .v.na { color: var(--soft); }
+  .source { font-size: 0.9rem; color: var(--soft); margin-top: 0.8rem; max-width: 46rem; }
+  ul.plain { margin: 0; padding-left: 1.2rem; }
+  ul.plain li { margin: 0 0 0.6rem; }
+
+  @media (max-width: 52rem) { .split { grid-template-columns: 1fr; gap: 1rem; } }
+  /* On a phone each row stacks, so the answer sits right under what the chip
+     can do instead of off to the side. */
+  @media (max-width: 40rem) {
+    table.can thead { display: none; }
+    table.can, table.can tbody, table.can tr, table.can th, table.can td { display: block; width: auto; }
+    table.can tbody th { width: auto; border-bottom: 0; padding-bottom: 0.2rem; }
+    table.can tbody td { padding-top: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <a class="wordmark" href="./">HID-HOP</a>
+  <nav class="top" aria-label="Site">
+    <a href="explained.html">How it protects you</a>
+    <a href="sticks.html">The Pro</a>
+    <a href="./#status">What works</a>
+    <a href="flash.html">Flash a dongle</a>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
+  </nav>
+</header>
+
+<main>
+<div class="page-top">
+  <h1><span>My secure element.</span><span class="two">What it can do, and what I do with it.</span></h1>
+  <p class="lede">On the Pro board there's a second, smaller chip beside my main one: a secure element. It's made to keep keys where nothing can read them out. Here is everything it can do. The honest part first: today I keep no keys in it, so it protects nothing yet.</p>
+  <p class="note">This page is about our Pro bench boards, which carry Microchip's ATECC608B. The Pro is not for sale yet.</p>
+  <p class="note"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
+</div>
+
+<section id="today">
+  <h2>What I do with it today</h2>
+  <p class="intro">One small job, seen on a real board. Everything else is still ahead.</p>
+  <div class="split">
+    <div>
+      <h3>What I've done with it</h3>
+      <p>On our first bench board, on November 30, 2026, I woke the chip, read which chip it is and how its settings are set, and asked it for a random number. That is all I do with it. It's why <a href="./#status">the guest list</a> says the secure element is detected and identified, and no more.</p>
+      <p>None of what I read is secret. Anyone who can reach the chip's two wires can read the same things.</p>
+    </div>
+    <div>
+      <h3>Where my keys really are</h3>
+      <p>Every key I hold is in my main chip's memory, not in the secure element: the secret my security-key sign-ins are made from, the records of your passkeys, your PIN check, my Bluetooth pairings and my Bluetooth access PIN. On these bench boards, anyone who holds me with a programmer can read that memory.</p>
+      <p>So if someone takes one of our bench boards today, they get exactly what they would get from a dongle with no secure element at all.</p>
+    </div>
+  </div>
+</section>
+
+<section id="can">
+  <h2>Everything the chip can do</h2>
+  <p class="intro">Each thing its maker says it can do, and what I do with it today.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="What the secure element can do, and what HID-HOP does with it">
+  <table class="can">
+    <thead>
+      <tr>
+        <th scope="col">The chip can</th>
+        <th scope="col" class="ours">What I do with it today</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Say which chip it is: its revision, its 72-bit serial number and its settings</th>
+        <td><span class="v yes">Yes <small>seen on our first bench board, November 30, 2026</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">Make random numbers with its own generator, designed to the NIST SP 800-90A, B and C standards</th>
+        <td><span class="v no">No <small>until its settings are locked it answers with a fixed test pattern, which is what I saw. My random numbers come from my main chip's generator.</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">Make a private key inside itself, so the key is never known outside it</th>
+        <td><span class="v no">Not yet <small>its settings have to be locked first</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">Sign with that key (ECDSA on the P-256 curve)</th>
+        <td><span class="v part">Built, not run <small>my firmware can ask for it; it has never been tried on the chip</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">Agree a shared secret with another device (ECDH on P-256)</th>
+        <td><span class="v na">Not used</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Hash and encrypt: SHA-256, HMAC and AES-128</th>
+        <td><span class="v na">Not used</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Help check firmware when a device starts</th>
+        <td><span class="v na">Not used <small>the signed start on our bench boards doesn't involve it</small></span></td>
+      </tr>
+      <tr>
+        <th scope="row">Hold up to 16 keys, certificates or pieces of data</th>
+        <td><span class="v na">Holds nothing of mine</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Keep two counters that only go up</th>
+        <td><span class="v na">Not used</span></td>
+      </tr>
+      <tr>
+        <th scope="row">Lock its settings so they can never change</th>
+        <td><span class="v na">Never done by us <small>that's your choice, and it can't be undone</small></span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="source">What the chip can do: Microchip, <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/SCBU/ProductDocuments/DataSheets/ATECC608B-CryptoAuthentication-Device-Summary-Data-Sheet-DS40002239B.pdf">ATECC608B summary data sheet, DS40002239B</a>, pages 1, 5 and 6. What I do with it: the firmware's own notes on the chip, <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">SECURE-ELEMENT-STATUS.md</a>, and the bootloader's settings in the same repository.</p>
+</section>
+
+<section id="why">
+  <h2>Why my keys aren't in it yet</h2>
+  <div class="split">
+    <div>
+      <h3>Locking comes first</h3>
+      <p>Before the chip can make a key of its own, its settings have to be locked, and a lock can never be undone. We never lock it for you: on a stick that is yours, that's your decision. How I'll use the chip on a stick that stays unlocked, and on one you choose to lock, is still being worked out.</p>
+    </div>
+    <div>
+      <h3>What it won't do, even then</h3>
+      <p>A secure element doesn't decide who may ask it to use a key. Firmware on my main chip can ask. So even once my keys sit behind it, someone who takes me and opens my main chip could use a key for as long as they hold me. What the chip is meant to add is that they couldn't copy the key out and keep it. That is the design; none of it is built yet.</p>
+    </div>
+  </div>
+</section>
+
+<section id="plans">
+  <h2>What we plan to use it for</h2>
+  <p class="intro">None of this is built. When one of these is seen working on a real board, it goes on the guest list with the board and the date.</p>
+  <ul class="plain">
+    <li>Keeping the secret my security-key sign-ins are made from behind the chip, so it can't be copied out.</li>
+    <li>A count for each sign-in that only goes up, from the chip's own counters.</li>
+    <li>Letting the chip itself count wrong PIN tries. How this would work isn't settled.</li>
+  </ul>
+</section>
+
+<section id="next">
+  <h2>Look closer</h2>
+  <div class="more">
+    <div>
+      <h3>The Pro</h3>
+      <p>Our stick, a dongle you own, and where each one stands against the threats that matter.</p>
+      <a href="sticks.html">See the Pro</a>
+    </div>
+    <div>
+      <h3>What works today</h3>
+      <p>The guest list: what has been seen working on real hardware, what is built, and what is not.</p>
+      <a href="./#status">See the list</a>
+    </div>
+    <div>
+      <h3>Read the notes</h3>
+      <p>The firmware's own notes on the chip: every command it sends, and where every secret lives.</p>
+      <a href="https://github.com/nathanabrewer/hid-hop-firmware/blob/master/docs/SECURE-ELEMENT-STATUS.md">Notes on GitHub</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <nav aria-label="Pages"><p><a href="./">Home</a><a href="explained.html">How it protects you</a><a href="sticks.html">The Pro</a><a href="flash.html">Flash a dongle</a><a href="https://github.com/nathanabrewer/hid-hop-firmware">Source</a><a href="https://github.com/nathanabrewer/hid-hop-stick">Boards</a></p></nav>
+  <p>HID-HOP is a prototype made by one person. It is not FIDO Certified and has not had an outside security audit. On the first Pro boards, keys are kept in the main chip's memory, not in the secure element. Register it as a second key next to one you already trust.</p>
+  <p>HID-HOP supports open standards under its own name: FIDO2, WebAuthn and USB HID. It is not affiliated with any other maker of security keys or password managers.</p>
+  <p><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</p>
+</footer>
+
+</div>
+<script src="site.js"></script>
+</body>
+</html>

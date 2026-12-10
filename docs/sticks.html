@@ -40,6 +40,22 @@
   figure.render img { width: 100%; height: auto; display: block; border-radius: 0.6rem; border: 1px solid var(--line); }
   figure.render figcaption { font-size: 0.9rem; color: var(--soft); margin-top: 0.6rem; }
 
+  /* The size drawing is in millimetres and takes its colours from the theme. */
+  figure.sizes { margin: 0; max-width: 40rem; }
+  figure.sizes svg { width: 100%; height: auto; display: block; background: var(--card); border: 1px solid var(--line); border-radius: 0.6rem; }
+  figure.sizes .body { fill: var(--mask); stroke: var(--ink); stroke-width: 0.3; }
+  figure.sizes .plug { fill: var(--line); stroke: var(--ink); stroke-width: 0.3; }
+  figure.sizes .finger { fill: var(--gold); }
+  figure.sizes .stick-c .body, figure.sizes .stick-c .plug { fill: none; stroke: var(--soft); stroke-dasharray: 1 0.7; }
+  figure.sizes .coin circle { fill: var(--mask); stroke: var(--soft); stroke-width: 0.3; }
+  figure.sizes text { font-family: var(--body); font-size: 3px; fill: var(--ink); text-anchor: middle; }
+  figure.sizes .stick-c text, figure.sizes .coin text { fill: var(--soft); }
+  figure.sizes .scale path { stroke: var(--ink); stroke-width: 0.3; fill: none; }
+  figure.sizes .scale text { text-anchor: start; font-size: 2.6px; }
+  figure.sizes figcaption { font-size: 0.95rem; color: var(--soft); margin-top: 0.8rem; }
+  figure.sizes figcaption ul { margin: 0 0 0.6rem; padding-left: 1.2rem; color: var(--ink); }
+  figure.sizes figcaption li { margin: 0 0 0.4rem; }
+
   @media (max-width: 52rem) { .split { grid-template-columns: 1fr; gap: 1rem; } }
 </style>
 </head>
@@ -95,7 +111,7 @@
         <li>A secure element chip on the board, made to hold keys that cannot be read back out.</li>
         <li>From us, it is built to start only firmware we signed; we haven't yet seen it refuse firmware we didn't.</li>
         <li>A bare circuit board whose edge is the USB plug, with one button and two lights.</li>
-        <li>On the first boards the secure element is detected and identified. Keys are not kept in it yet.</li>
+        <li>On the first boards the secure element is detected and identified. Keys are not kept in it yet. <a href="element.html">What it can do, and what we use it for.</a></li>
       </ul>
     </div>
     <div class="cardbox">
@@ -117,6 +133,52 @@
   <figure class="render">
     <img src="images/stick-render.png" width="1132" height="1500" alt="A rendering of the HID-HOP Pro board from above and below. The top shows the gold USB contacts, a button, two lights, small chips and the radio module. The bottom shows a QR code on the plug, the HID-HOP name and the purple HOP Guard mascot holding a shield with a key on it, with small coloured stars around the edge.">
     <figcaption>A rendering from the board's design files. <a href="./#held">The photographs of a real board are on the home page.</a></figcaption>
+  </figure>
+</section>
+
+<section id="size">
+  <h2>How big it is</h2>
+  <p class="intro">Seen from above, all drawn to the same scale, plugs to the left, with a US quarter beside them.</p>
+  <figure class="sizes">
+    <svg viewBox="0 0 92 70" role="img" aria-labelledby="sizesTitle">
+      <title id="sizesTitle">Three boards drawn to one scale beside a US quarter. The dongle in its case is 32.85 by 15.10 millimetres. The Pro bench board is 46.6 by 17 millimetres, its narrow end being the USB-A plug. The next Pro board, laid out but not built, is about 43 by 12.6 millimetres with its USB-C plug. The quarter is 24.26 millimetres across.</title>
+      <!-- Units are millimetres. Each outline comes from the source named under the drawing. -->
+      <g class="dongle">
+        <rect class="plug" x="2" y="5.38" width="6.65" height="8.25" rx="0.6"/>
+        <rect class="body" x="8.65" y="1.95" width="26.2" height="15.1" rx="1.5"/>
+        <text x="21.75" y="10.6">Dongle</text>
+      </g>
+      <g class="stick-a">
+        <path class="body" d="M2 25 H14 V22.5 H48.6 V39.5 H14 V37 H2 Z"/>
+        <rect class="finger" x="3.2" y="26.9" width="7.5" height="1.2"/>
+        <rect class="finger" x="3.2" y="29.4" width="7.5" height="1.2"/>
+        <rect class="finger" x="3.2" y="31.4" width="7.5" height="1.2"/>
+        <rect class="finger" x="3.2" y="33.9" width="7.5" height="1.2"/>
+        <text x="31.3" y="32.1">Pro bench board</text>
+      </g>
+      <g class="stick-c">
+        <rect class="plug" x="2" y="47.88" width="10.5" height="8.25" rx="1"/>
+        <path class="body" d="M12.5 45.7 H44.15 A1 1 0 0 1 45.15 46.7 V57.3 A1 1 0 0 1 44.15 58.3 H12.5 Z"/>
+        <text x="28.8" y="53.1">Next Pro board</text>
+      </g>
+      <g class="coin">
+        <circle cx="76" cy="31" r="12.13"/>
+        <text x="76" y="30.4">US</text>
+        <text x="76" y="34.2">quarter</text>
+      </g>
+      <g class="scale">
+        <path d="M2 66 H42 M2 64.4 V66 M12 64.9 V66 M22 64.4 V66 M32 64.9 V66 M42 64.4 V66"/>
+        <text x="44" y="66.2">40 mm</text>
+      </g>
+    </svg>
+    <figcaption>
+      <ul>
+        <li><b>A dongle you may already own</b>, the Raytac MDBT50Q-CX-40 with a USB-C plug, which our open firmware runs on: 32.85 × 15.10 mm and 6.80 mm thick in its case.</li>
+        <li><b>The Pro bench board</b> (Stick A): 46.6 × 17 mm, a 2.0 mm board whose narrow end is the USB-A plug. Ten have been built.</li>
+        <li><b>The next Pro board</b> (Stick C), shown dashed: about 43 × 12.6 mm with its USB-C plug, on a 0.80 mm board. It is laid out in the design files and has not been built.</li>
+      </ul>
+      <p>On a screen the drawing is only as large as your screen makes it; the 40 mm bar shows the scale. Sources: Raytac's approval sheet for the MDBT50Q-CX, v0.2, page 6, marked preliminary; the board files and notes in <a href="https://github.com/nathanabrewer/hid-hop-stick">hid-hop-stick</a> (the USB-C plug is drawn 8.25 mm wide, as on Raytac's sheet); the quarter, <a href="https://www.usmint.gov/learn/coins-and-medals/circulating-coins/coin-specifications">U.S. Mint coin specifications</a>.</p>
+    </figcaption>
   </figure>
 </section>
 
