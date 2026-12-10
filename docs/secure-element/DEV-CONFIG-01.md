@@ -2,10 +2,15 @@
 
 > **Published copy.** Board 01's secure element serial number is shown as `xx`,
 > and the SHA-256 digests of its configuration zone (which are computed over the
-> serial) are shown as `<withheld>`. They are kept with the unit's records, in its
-> chip file (`docs/secure-element/chip.example.txt` shows the format). CRC values are
-> shown as they were. The reviewed image is now `dev-config-01.template.hex`, the same
-> 128 bytes with bytes 0-15 left as `xx`; the build fills them from the chip file.
+> serial) are shown as `<withheld>`. Since 2026-12-10 the same goes for every other
+> value computed over a zone that holds the serial: the Lock CRC and the Lock frame that
+> carries it, the `crc` the tools report, and the digests after each lock. With the rest
+> of the zone published, any one of them narrows the serial down to a search. They are
+> kept with the unit's records outside Git (its chip file holds the ones the build
+> needs; `docs/secure-element/chip.example.txt` shows the format). The invented example
+> chip's values are shown in full. The reviewed image is now
+> `dev-config-01.template.hex`, the same 128 bytes with bytes 0-15 left as `xx`; the
+> build fills them from the chip file.
 
 > **Revised 2026-11-30 after independent review**
 > (`../reviews/dev-config-01-review-2026-11-30.md`, verdict: lock only with
@@ -13,7 +18,7 @@
 > from the tables below in one byte: **byte 30 is `9F`, not `90`** (slot 5
 > ReadKey = 15, so a CheckMac on slot 4 no longer copies slot 5's secret into
 > TempKey; experiment 4c is given up). The Lock(config) CRC for the revised
-> image is **0x6E47, wire order `47 6E`**; `0xB891` below is for the unrevised
+> image is **<withheld>, wire order `<withheld>`**; `<withheld>` below is for the unrevised
 > image. Three independent computations agree on both values. The review also
 > corrects the procedure: write 5 in step 2 is printed with four surplus
 > bytes; slot 9 must be confirmed by CheckMac before the data lock; slots 11
@@ -593,17 +598,17 @@ offsets right. They are compared, not written.
 
 | Item | Value |
 |---|---|
-| CRC-16 over the 128 bytes of B.3 | `0xB891` |
-| As sent in the Lock command (Param2, low byte first) | `91 B8` |
+| CRC-16 over the 128 bytes of B.3 | `<withheld>` |
+| As sent in the Lock command (Param2, low byte first) | `<withheld>` |
 | SHA-256 of the 128 bytes before the lock | `<withheld>` |
-| SHA-256 after the configuration lock (byte 87 = `00`) | `a76dbf3d581956e98c6559d89120bc7ea56e671cb9f9540cc5c2c87e0561271f` |
-| SHA-256 after the data lock (bytes 86, 87 = `00`) | `02b28489d2f45e615d387446a6f7b00994366f9d9276430d62dca35899d0cd61` |
+| SHA-256 after the configuration lock (byte 87 = `00`) | `<withheld>` |
+| SHA-256 after the data lock (bytes 86, 87 = `00`) | `<withheld>` |
 
 **Is the CRC final?** For this chip, yes: no input byte is assumed. Bytes 0-15
 and 84-87 are proven by the hash match of 2026-11-30. It stays final only
 while the chip still reads that way, so the tool must not trust the number:
 it recomputes the CRC from the bytes it has just read back and refuses to
-lock unless its result is `0xB891`. The SHA-256 values change with no notice
+lock unless its result is `<withheld>`. The SHA-256 values change with no notice
 if any slot is locked later (bytes 88-89).
 
 Method. The CRC covers all 128 bytes as they read back before the lock, with
@@ -629,7 +634,7 @@ zone = bytes.fromhex("".join(
     line for line in open("board-01-image.hex") if not line.startswith("#")))
 assert len(zone) == 128
 crc = crc16(zone)
-print(hex(crc), "wire: %02X %02X" % (crc & 0xFF, crc >> 8))   # 0xb891, wire: 91 B8
+print(hex(crc), "wire: %02X %02X" % (crc & 0xFF, crc >> 8))   # <withheld>, wire: <withheld>
 ```
 
 Self-check for any implementation: the Info frame body `07 30 00 00 00` gives
@@ -797,7 +802,7 @@ Sleep the chip, wake it, read the four blocks again (frames of step 1). Then:
 2. Compare all 128 bytes with what was read. Any difference: stop.
 3. Compare with B.3 as well. Any difference means this is not the chip the
    document was written for: stop.
-4. Compute the CRC of the bytes read. It must be `0xB891`.
+4. Compute the CRC of the bytes read. It must be `<withheld>`.
 5. Read both counters. Both must be zero.
 6. Show the operator all 128 bytes and the list of bytes that differ from the
    step 1 file. That list must be exactly the 50 offsets: 18, 20, 22, 24,
@@ -811,7 +816,7 @@ Sleep the chip, wake it, read the four blocks again (frames of step 1). Then:
 
 | Frame | Meaning | Wait |
 |---|---|---|
-| `03 07 17 00 91 B8 69 BB` | Lock, mode `00` (configuration, CRC checked), summary `0xB891` | 35, poll to 100 |
+| `03 07 17 00 <withheld>` | Lock, mode `00` (configuration, CRC checked), summary `<withheld>` | 35, poll to 100 |
 
 **Use the CRC-checked form, never mode `80`.** With the CRC the chip itself
 compares its contents with what we believe they are, in the same command that
@@ -822,7 +827,7 @@ and stays unlocked. Mode `80` locks whatever is there. DS-A table 11-27:
 
 Expected answer `04 00 03 40`. Then read block 2: byte 87 must be `00`, byte
 86 still `55`. Then `Random`: it must **not** be the test pattern any more.
-Record the date and the SHA-256 (`a76dbf3d...`).
+Record the date and the SHA-256 (`<withheld>`).
 
 *Interrupted during this command:* read byte 87. `55`: not locked, repeat the
 step from step 3. Anything else: locked; read all 128 bytes and compare with
@@ -1014,7 +1019,7 @@ known in full.
 
 Expected answer `04 00 03 40`. Wait 35 ms, poll to 100. Then read block 2 of
 the configuration: byte 86 must be `00`. Record the date, which try
-succeeded, and the SHA-256 (`02b28489...`).
+succeeded, and the SHA-256 (`<withheld>`).
 
 *Interrupted during this command:* read byte 86. `55`: not locked; go back to
 step 5 and write everything again, because nothing can be read back. Anything
@@ -1056,7 +1061,7 @@ so it is kept with the unit's identifiers, outside Git):
 |---|---|
 | element_lock_state | config locked, data locked, slots `FFFF` |
 | lock_dates | configuration lock date; data lock date |
-| notes | "DEV-CONFIG-01, test chip"; the configuration CRC `B891`; which data-lock try succeeded; what slot 15 reads as |
+| notes | "DEV-CONFIG-01, test chip"; the configuration CRC `<withheld>`; which data-lock try succeeded; what slot 15 reads as |
 
 And in a file beside the ledger: the five public keys, each with "made before
 the data lock" or "made after"; the attestations; both counter values; the
