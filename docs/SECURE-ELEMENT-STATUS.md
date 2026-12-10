@@ -222,7 +222,7 @@ configuration image, verify it, lock the configuration zone, create the key
 in slot 0, read its public key, try a signature. Besides the normal driver's
 commands it can send fifteen frames and no others: the thirteen
 configuration writes of the image, one Lock of the configuration zone in the
-CRC-checked form with that chip's CRC (`47 6E` for board 01), and GenKey
+CRC-checked form with that chip's CRC (`<withheld>` for board 01), and GenKey
 create for slot 0. It cannot
 address bytes 0-15 or 84-87, the data zone, the OTP zone or a slot lock.
 Stage B (secrets, the data-zone lock) does not exist in any form.

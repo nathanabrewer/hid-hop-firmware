@@ -1027,7 +1027,7 @@ static void test_refusals(void)
                      "\",\"dry_run\":false}", "required field is missing");
     refused(written, "{\"cmd\":\"se_prov_lock_config\",\"crc\":\"5257\",\"confirm\":\""
                      SE_PROV_CONFIRM_LOCK "\",\"dry_run\":false}", "crc argument does not match");
-    refused(written, "{\"cmd\":\"se_prov_lock_config\",\"crc\":\"91b8\",\"confirm\":\""
+    refused(written, "{\"cmd\":\"se_prov_lock_config\",\"crc\":\"1234\",\"confirm\":\""
                      SE_PROV_CONFIRM_LOCK "\",\"dry_run\":false}", "crc argument does not match");
     refused(written, "{\"cmd\":\"se_prov_lock_config\",\"crc\":\"476\",\"confirm\":\""
                      SE_PROV_CONFIRM_LOCK "\",\"dry_run\":false}", "four hex digits");

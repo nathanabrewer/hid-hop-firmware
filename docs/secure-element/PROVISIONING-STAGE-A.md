@@ -2,10 +2,15 @@
 
 > **Published copy.** Board 01's secure element serial number is shown as `xx`,
 > and the SHA-256 digests of its configuration zone (which are computed over the
-> serial) are shown as `<withheld>`. They are kept with the unit's records, in its
-> chip file (`docs/secure-element/chip.example.txt` shows the format). CRC values are
-> shown as they were. The reviewed image is now `dev-config-01.template.hex`, the same
-> 128 bytes with bytes 0-15 left as `xx`; the build fills them from the chip file.
+> serial) are shown as `<withheld>`. Since 2026-12-10 the same goes for every other
+> value computed over a zone that holds the serial: the Lock CRC and the Lock frame that
+> carries it, the `crc` the tools report, and the digests after each lock. With the rest
+> of the zone published, any one of them narrows the serial down to a search. They are
+> kept with the unit's records outside Git (its chip file holds the ones the build
+> needs; `docs/secure-element/chip.example.txt` shows the format). The invented example
+> chip's values are shown in full. The reviewed image is now
+> `dev-config-01.template.hex`, the same 128 bytes with bytes 0-15 left as `xx`; the
+> build fills them from the chip file.
 
 Written 2026-11-30. Words as in `GOALS.md`: **verified** (seen on real
 hardware), **built** (written and tested in software only).
@@ -22,10 +27,10 @@ For ONE chip: the ATECC608B on Stick A board 01, serial
 Design: `DEV-CONFIG-01.md`. Binding corrections:
 `../reviews/dev-config-01-review-2026-11-30.md`. The image:
 `dev-config-01.template.hex` with bytes 0-15 from board 01's chip file
-(byte 30 = `9F`, Lock CRC `0x6E47`, sent as `47 6E`). Only the revised image
+(byte 30 = `9F`, Lock CRC `<withheld>`, sent as `<withheld>`). Only the revised image
 exists now: the build stops unless the filled image's CRC and SHA-256 equal
 the values recorded in the chip file, so the unrevised image's values
-(CRC `0xB891`) cannot be built in.
+(CRC `<withheld>`) cannot be built in.
 
 ## What stage A is, and is not
 
@@ -118,14 +123,14 @@ If anything differs from what was read on 2026-11-30, stop.
 Expected on this chip today:
 
 ```
-{"event":"se_prov_status","ok":true,"serial":"0123xxxxxxxxxxxxee","serial_ok":true,"revision":"00006003","revision_ok":true,"lock_config":"55","lock_value":"55","slot_locked":"ffff","config_sha256":"<withheld>","crc":"aa4d","state":"blank","target_match":false,"diff_count":50,"diff":"18:00>91,20:83>81,22:87>82,24:8f>84,26:c4>a5,27:8f>20,28:8f>bf,29:8f>44,30:8f>9f,32:9f>8f,33:8f>0f,34:af>8f,35:8f>0f,36:00>0f,37:00>0f,38:00>0f,39:00>4a,40:00>8f,41:00>8f,42:00>8f,43:00>0f,44:00>0f,45:00>0f,46:00>0f,47:00>0f,48:00>85,49:00>20,50:af>0f,69:00>86,73:00>69,74:00>76,90:00>0e,91:00>65,98:33>73,100:33>73,102:1c>f3,103:00>04,104:1c>5c,106:1c>9c,107:00>04,108:1c>7c,110:1c>3c,112:3c>1c,114:3c>1c,116:3c>5c,118:3c>1a,120:3c>30,122:3c>3e,124:3c>73,125:00>10","diff_shown":50}
+{"event":"se_prov_status","ok":true,"serial":"0123xxxxxxxxxxxxee","serial_ok":true,"revision":"00006003","revision_ok":true,"lock_config":"55","lock_value":"55","slot_locked":"ffff","config_sha256":"<withheld>","crc":"<withheld>","state":"blank","target_match":false,"diff_count":50,"diff":"18:00>91,20:83>81,22:87>82,24:8f>84,26:c4>a5,27:8f>20,28:8f>bf,29:8f>44,30:8f>9f,32:9f>8f,33:8f>0f,34:af>8f,35:8f>0f,36:00>0f,37:00>0f,38:00>0f,39:00>4a,40:00>8f,41:00>8f,42:00>8f,43:00>0f,44:00>0f,45:00>0f,46:00>0f,47:00>0f,48:00>85,49:00>20,50:af>0f,69:00>86,73:00>69,74:00>76,90:00>0e,91:00>65,98:33>73,100:33>73,102:1c>f3,103:00>04,104:1c>5c,106:1c>9c,107:00>04,108:1c>7c,110:1c>3c,112:3c>1c,114:3c>1c,116:3c>5c,118:3c>1a,120:3c>30,122:3c>3e,124:3c>73,125:00>10","diff_shown":50}
 ```
 
 - `diff` lists each byte that differs from the image as
   `offset:on the chip>in the image`, offsets in decimal. At most 50 are
   shown; `diff_count` is the true number.
 - `crc` is the CRC-16 of the zone as read, low byte first, the order the Lock
-  command carries it. `aa4d` is the factory zone's.
+  command carries it. `<withheld>` is the factory zone's.
 - The 50 offsets are the ones the review lists (18, 20, 22, 24, 26-30, 32-50,
   69, 73, 74, 90, 91, 98, 100, 102-104, 106-108, 110, 112, 114, 116, 118,
   120, 122, 124, 125).
@@ -172,7 +177,7 @@ write 5 as corrected there). Then the real thing:
 Expected:
 
 ```
-{"event":"se_prov_write","ok":true,"dry_run":false,"sent":13,"writes":"00,00,00,00,00,00,00,00,00,00,00,00,00","state":"written","target_match":true,"diff_count":0,"crc":"476e"}
+{"event":"se_prov_write","ok":true,"dry_run":false,"sent":13,"writes":"00,00,00,00,00,00,00,00,00,00,00,00,00","state":"written","target_match":true,"diff_count":0,"crc":"<withheld>"}
 ```
 
 - `writes` has one entry per write sent: the chip's status byte, or `xx` if
@@ -188,7 +193,7 @@ written back.
 
 | Reply | What to do |
 |---|---|
-| `"ok":true`, `"state":"written"`, `"crc":"476e"` | Go on |
+| `"ok":true`, `"state":"written"`, `"crc":"<withheld>"` | Go on |
 | `"ok":false` with `writes` shorter than thirteen entries, `"state":"partial"` | A write failed or was not answered. Nothing is locked. Record the line, send the command again; it is repeatable. If the same write fails twice with the same status, stop |
 | `"ok":false`, `sent` 13, last entry `xx`, `"state":"written"` | The last answer was lost but the write landed. Run `se_prov_status`; if it says `written`, go on |
 | `"refused":"already written: the zone equals the image"` | Nothing to do. Go on |
@@ -201,11 +206,11 @@ Then `{"cmd":"se_prov_status"}` again. Expected:
 ```
 "lock_config":"55","lock_value":"55","slot_locked":"ffff",
 "config_sha256":"<withheld>",
-"crc":"476e","state":"written","target_match":true,"diff_count":0,"diff":"","diff_shown":0
+"crc":"<withheld>","state":"written","target_match":true,"diff_count":0,"diff":"","diff_shown":0
 ```
 
 **Stop and look.** The second person checks, against the review:
-`config_sha256` is `<withheld>`, `crc` is `476e`, `slot_locked` is
+`config_sha256` is `<withheld>`, `crc` is `<withheld>`, `slot_locked` is
 `ffff`, `diff_count` is 0. Also send `{"cmd":"se_info"}`: `random` must
 still be `test_pattern` (the configuration is not locked).
 
@@ -219,34 +224,34 @@ be blank again.
 Dry run first (the default; note there is no `dry_run` field):
 
 ```
-{"cmd":"se_prov_lock_config","crc":"476e","confirm":"LOCK CONFIG 0123xxxxxxxxxxxxEE FOREVER"}
+{"cmd":"se_prov_lock_config","crc":"<withheld>","confirm":"LOCK CONFIG 0123xxxxxxxxxxxxEE FOREVER"}
 ```
 
 Expected:
 
 ```
-{"event":"se_prov_lock_config","ok":true,"dry_run":true,"state":"written","target_match":true,"diff_count":0,"crc":"476e","sent":false,"frame":"03071700476e1640","lock_config":"55","lock_value":"55"}
+{"event":"se_prov_lock_config","ok":true,"dry_run":true,"state":"written","target_match":true,"diff_count":0,"crc":"<withheld>","sent":false,"frame":"<withheld>","lock_config":"55","lock_value":"55"}
 ```
 
-`frame` must be `03 07 17 00 47 6E 16 40`: Lock, mode `00` (configuration
-zone, the chip checks the CRC itself), CRC `47 6E`.
+`frame` must be `03 07 17 00 <withheld>`: Lock, mode `00` (configuration
+zone, the chip checks the CRC itself), CRC `<withheld>`.
 
 Then, with the board owner's go:
 
 ```
-{"cmd":"se_prov_lock_config","crc":"476e","confirm":"LOCK CONFIG 0123xxxxxxxxxxxxEE FOREVER","dry_run":false}
+{"cmd":"se_prov_lock_config","crc":"<withheld>","confirm":"LOCK CONFIG 0123xxxxxxxxxxxxEE FOREVER","dry_run":false}
 ```
 
 What the tool does, in this order, holding the element for itself
 throughout: reads all 128 bytes; requires them to equal the image exactly;
-computes their CRC and requires it to equal the compiled-in `0x6E47` **and**
+computes their CRC and requires it to equal the compiled-in `<withheld>` **and**
 the `crc` argument; requires the confirm text to match exactly; sends the
 one Lock frame, once; reads the zone again.
 
 Expected:
 
 ```
-{"event":"se_prov_lock_config","ok":true,"dry_run":false,"sent":true,"status":"00","lock_config":"00","lock_value":"55","state":"config_locked","target_match":true,"diff_count":1,"config_sha256":"253ba3fa1f2c84859c98366febd84cb1a97292051aaf757903cf79fc4b7f813f"}
+{"event":"se_prov_lock_config","ok":true,"dry_run":false,"sent":true,"status":"00","lock_config":"00","lock_value":"55","state":"config_locked","target_match":true,"diff_count":1,"config_sha256":"<withheld>"}
 ```
 
 (`diff_count` 1 is byte 87 itself. The SHA-256 after the lock was computed
@@ -257,11 +262,11 @@ print it.)
 |---|---|---|
 | `"ok":true`, `"lock_config":"00"`, `"target_match":true` | Locked, and the locked contents are the image | Record date, time and `config_sha256`. Go on |
 | `"refused":"zone does not equal the image: run se_prov_write first"` | The zone read just now is not the image. Nothing sent | `se_prov_status`, find out why, go back to step 2 |
-| `"refused":"crc argument does not match the zone as read"` | The `crc` typed is not `476e` | Nothing sent. Correct the command. Do not send any other value "to see" |
-| `"refused":"crc of the zone as read is not the reviewed 476e"` | Cannot happen while the zone equals the image; if seen, the build is wrong | Stop |
+| `"refused":"crc argument does not match the zone as read"` | The `crc` typed is not `<withheld>` | Nothing sent. Correct the command. Do not send any other value "to see" |
+| `"refused":"crc of the zone as read is not the reviewed <withheld>"` | Cannot happen while the zone equals the image; if seen, the build is wrong | Stop |
 | `"refused":"confirm string does not match"` | Typing | Nothing sent. Correct the command |
 | `"refused":"configuration zone is already locked"` | Already done | `se_prov_status` |
-| `"ok":false,"sent":true,"status":"0f"` (or another status), no `lock_config` field | **The chip refused the lock.** The tool has done nothing else: no second try, no other form of the command, no other CRC order, not even a read | Record the line. Run `se_prov_status`. If it still says `written` with `crc` `476e`, the chip's own summary differs from ours, or it wants the other byte order (review L3). **Stop here and take it to review.** This tool cannot send the byte-swapped form or the unchecked form (mode `80`), by construction |
+| `"ok":false,"sent":true,"status":"0f"` (or another status), no `lock_config` field | **The chip refused the lock.** The tool has done nothing else: no second try, no other form of the command, no other CRC order, not even a read | Record the line. Run `se_prov_status`. If it still says `written` with `crc` `<withheld>`, the chip's own summary differs from ours, or it wants the other byte order (review L3). **Stop here and take it to review.** This tool cannot send the byte-swapped form or the unchecked form (mode `80`), by construction |
 | `"ok":false`, no `status`, `"sent":false` or `true`, an `error` such as "command not acknowledged", "no wake response" or "no response to command", followed by `lock_config` | The chip gave no answer: the bus reported a failure, or the frame went out and the answer was lost. `sent:false` is the bus controller's view and does not prove the chip did not take the frame. The tool did **not** send it again; it read the chip, and `lock_config`, `state`, `target_match` say what happened | `"lock_config":"00"` and `"target_match":true`: locked correctly, go on. `"lock_config":"55"`: not locked; start step 3 again from `se_prov_status` |
 | `"lock_config":"00"` with `"target_match":false` | Locked, but the contents are not the image. The chip checks the CRC before locking, so this should be impossible | Stop. Record everything |
 
@@ -348,7 +353,7 @@ nrfjprog -f nrf52 --program build-stick-a/zephyr/zephyr.hex --sectorerase --veri
 The device is named "HID-HOP Pro (dev)" again. On the serial console:
 
 1. `{"cmd":"se_info"}`: `config_locked` true, `data_locked` false,
-   `config_sha256` `253ba3fa...813f`, `random` `not_test_pattern`,
+   `config_sha256` `<withheld>`, `random` `not_test_pattern`,
    `sign_slot` `"0"`.
 2. `{"cmd":"se_pubkey","slot":0}`: expected
    `{"event":"se_pubkey","status":0,"slot":0,"meaning":"ok","pubkey":"<the key from step 4>"}`.
@@ -407,13 +412,13 @@ will answer `"status":5` until stage B; `se_pubkey` should still work.
 
 Afterwards: unit ledger row 01 (`element_lock_state` "config locked, data
 unlocked, slots FFFF", `element_config_hash`, lock date, "DEV-CONFIG-01, test
-chip, CRC 6E47"); the public key beside it, marked "made before the data
+chip, CRC <withheld>"); the public key beside it, marked "made before the data
 lock"; and update `SECURE-ELEMENT-STATUS.md` and `SECURE-ELEMENT-BLE.md`
 from "built" to "verified" for exactly the lines that were seen.
 
 ## Not known until it is run
 
-- Whether the chip accepts the Lock summary `47 6E` in that byte order
+- Whether the chip accepts the Lock summary `<withheld>` in that byte order
   (review L3: confirmed by the datasheet's wording and one third-party
   example, not by Microchip code). A refusal changes nothing.
 - Whether Sign works between the two locks (step 6).
