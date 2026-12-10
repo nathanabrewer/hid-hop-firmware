@@ -151,7 +151,7 @@
     </div>
     <div>
       <h3>What it won't do, even then</h3>
-      <p>A secure element can't stop code on my main chip from asking it to use a key; at most it can ask for a secret first, such as one made from your PIN, and whether I'll do that isn't settled. So even once my keys sit behind it, someone who takes me and opens my main chip could, while they hold me, work out the key for each of your sign-ins they know about, every passkey I keep included, and keep those keys afterwards. Keys the chip makes inside itself are different: those never leave it, so they can be used only while someone holds me. What the chip is meant to add for your sign-ins is narrower: the secret they come from stays inside it, so a copy of my memory alone isn't enough. That is the design; none of it is built yet.</p>
+      <p>A secure element can't stop code on my main chip from asking it to use a key; at most it can ask for a secret first, such as one made from your PIN, and whether I'll do that isn't settled. So even once my keys sit behind it, anyone who gets code running on my main chip, by taking me and opening it or through a flaw reached from outside, could work out the key for each of your sign-ins they know about, every passkey I keep included, and keep those keys afterwards. Keys the chip makes inside itself are different: those never leave it, so they can't simply be copied out, but that same code could still have the chip use them for as long as it runs. What the chip is meant to add for your sign-ins is narrower: the secret they come from stays inside it, so a copy of my memory alone isn't enough. That is the design; none of it is built yet.</p>
       <p>It isn't proof against a well-equipped laboratory either.</p>
     </div>
   </div>
