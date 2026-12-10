@@ -42,7 +42,8 @@
     nav.toc{min-width:0}}
   @media (max-width:700px){
     .bytes{height:auto;flex-wrap:wrap;gap:2px}.bytes div{flex:1 1 28%!important;min-height:46px;border-radius:6px}
-    .perf .r{grid-template-columns:1fr 80px}.perf .r span:first-child{grid-column:1 / -1}
+    /* div.perf: the desktop rule for these rows comes later in this sheet, so this one needs the higher specificity to apply. */
+    div.perf .r{grid-template-columns:1fr 80px}div.perf .r span:first-child{grid-column:1 / -1}
     .tl .pin,.tl .cap{font-size:11px}
     table.t,table.t tbody,table.t tr,table.t td{display:block;width:auto!important}
     table.t tr:first-child{display:none}
@@ -73,6 +74,8 @@
   .g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
   @media (max-width:1100px){.g2,.g3{grid-template-columns:1fr}}
+  /* Grid children may shrink below their content's width, so a card never pushes the page sideways on a phone. */
+  .g2>*,.g3>*,.perf>*{min-width:0}
 
   .why{border-left:4px solid var(--p);background:var(--pSoft);border-radius:0 14px 14px 0;padding:12px 16px;margin:14px 0;max-width:800px}
   .why b{color:var(--p)}
@@ -672,7 +675,7 @@
       <tr><td>Thief steals your session cookie</td><td><span class="pill part">Depends on the site</span></td><td>Useless on sites using continuous signing. On ordinary sites a stolen cookie works as it always has.</td></tr>
       <tr><td>Thief has your key but not your PIN</td><td><span class="pill part">Mostly stopped</span></td><td>8 guesses, then locked. Where a site uses the key as a second factor without a PIN, they'd still need your password.</td></tr>
       <tr><td>Malware on your computer during an open signing session</td><td><span class="pill part">Limited</span></td><td>It could get requests signed for that one site until the session ends (≤ 8 h, button press, or unplug). Every session is logged.</td></tr>
-      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a dedicated secure element, built to resist lab extraction, and it is built to start only signed firmware; we haven't yet seen one refuse unsigned firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it was on our test dongle; moving it into the secure element hasn't been seen working yet. <a href="sticks.html">How the Pro compares.</a></td></tr>
+      <tr><td>Thief with lab equipment (debug port) or malicious firmware</td><td><span class="pill next">Pro stick: chip on board</span></td><td>The HID-HOP Pro stick has a secure element, a chip made so that keys can't simply be read back out of it, and it is built to start only signed firmware; we haven't yet seen one refuse unsigned firmware. Its first boards are made and being tested. On them the root secret is still kept in the main chip's flash memory, as it was on our test dongle; moving it into the secure element hasn't been seen working yet. <a href="sticks.html">How the Pro compares.</a></td></tr>
       <tr><td>You lose the key</td><td><span class="pill next">Next: backup &amp; recovery</span></td><td>Backup and recovery are on the roadmap. Today, register a second key on important accounts.</td></tr>
     </table>
     <div class="why"><b>FCC notice for HID-HOP Pro.</b> This device has not been authorized as required by the rules of the Federal Communications Commission. This device is not, and may not be, offered for sale or lease, or sold or leased, until authorization is obtained.</div>
