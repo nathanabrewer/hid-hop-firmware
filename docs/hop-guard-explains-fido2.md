@@ -108,8 +108,11 @@ seconds after plugging me in, and only with a touch.**
 ## Extra powers only HID-HOP has
 
 - **📜 My diary (audit log).** I write down every sign-in: which website, which of my
-  keys, and whether you approved it. Your phone shows you the list. If you see a
-  sign-in you don't remember, you'll know right away.
+  keys, and whether you approved it. Your phone shows you the list. While your
+  phone has talked to me in the last five minutes, I tell it the moment a sign-in
+  happens; otherwise it catches up the next time it syncs with me, like when you
+  open the app. If you see a sign-in you don't remember, you'll know to look into
+  it.
 - **🔑 Key slots.** I can hold several separate identities, say "Work" and
   "Personal", and your phone shows which one is active.
 - **📱 Phone nearby (optional).** You can tell me to work **only when your phone is

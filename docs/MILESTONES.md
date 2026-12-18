@@ -32,7 +32,12 @@ tag of the same name). Every item below was seen working on the real dongle.
   token2.com, the local test bench). PIN, passkeys, credential management.
 - **Signing audit log:** every sign-in is logged on the dongle, pushed to the
   phone the moment it happens (notification), and synced with exact times
-  (phone-set clock anchors).
+  (phone-set clock anchors). *Qualified 2026-12-18 (security review): in this
+  build a phone whose access-PIN session had lapsed still got a short notice
+  that something was signed, and the app then unlocked and fetched the record.
+  Later firmware dropped that notice: it pushes only to a phone that has used
+  the dongle in the last five minutes (the session's idle limit); otherwise the
+  phone hears at its next sync.*
 - **Change the browser PIN from the phone:** CTAP clientPIN over Bluetooth,
   restricted to PIN management.
 - **Face ID instead of the PIN:** the dongle offers built-in verification while
