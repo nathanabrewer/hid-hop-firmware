@@ -605,7 +605,7 @@
     <h2>The activity log: a key that tells on itself</h2>
     <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Most security keys are silent. I write down every sign-in. While your phone has talked to me in the last five minutes, I tell it the moment a sign-in happens; otherwise it catches up the next time it syncs with me, like when you open the app. That way you can spot a sign-in you didn't make.</div></div>
 
-    <p>Every register and sign-in attempt, successful or not, becomes a 47-byte record in the key's flash memory. The firmware stamps the sequence number and time itself, so a malicious request can't forge them. The log deliberately holds <b>no secrets</b>, not even the site's name, only its hash; the phone translates hashes of well-known sites back into names. One test fills the root secret with a marker pattern and scans every record to prove none of it leaks.</p>
+    <p>In the build we tested, every register and sign-in attempt, successful or not, became a 47-byte record in the key's flash memory, laid out below. Newer code, not yet seen on a stick, keeps those 47 bytes and adds 13 bytes of counters (60 in all), and sums up a run of requests made without a press in one entry instead of one record each. The firmware stamps the sequence number and time itself, so a malicious request can't forge them. The log deliberately holds <b>no secrets</b>, not even the site's name, only its hash; the phone translates hashes of well-known sites back into names. One test fills the root secret with a marker pattern and scans every record to prove none of it leaks.</p>
     <div class="bytes">
       <div class="b7" style="flex:3">v<small>1</small></div>
       <div class="b1" style="flex:7">seq #<small>4</small></div>
@@ -640,7 +640,7 @@
       <div class="card">
         <h3>How it reaches you</h3>
         <div class="flow">
-          <div class="st"><i></i><div><span class="who w-hop">key</span>writes the record before answering the browser (best effort: if the write fails, the sign-in still goes through)</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>writes the record before answering the browser. In the build we tested, a sign-in still went through if that write failed; newer code refuses the sign-in instead, which hasn't been seen on a stick yet</div></div>
           <div class="st"><i></i><div><span class="who w-hop">key</span>pushes it over Bluetooth to the paired phone at once, if that phone has talked to the key in the last five minutes</div></div>
           <div class="st"><i></i><div><span class="who w-ph">phone</span>if you turned on "Notify me", shows "Signed in to github.com", adding "(not approved)" for failures</div></div>
           <div class="st"><i></i><div><span class="who w-ph">phone</span>if it missed the push, reads the records it missed at its next sync, when you open the app or it reconnects (records that already rolled off the key, see below, can't be read)</div></div>
