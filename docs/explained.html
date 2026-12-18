@@ -365,7 +365,7 @@
       <div class="lk good"><div class="yr">The fix</div><b>🛡️ Security keys (FIDO2)</b><span>The key checks the real website name, so a fake site gets nothing. The U.S. cybersecurity agency CISA calls phishing-resistant sign-in "the gold standard".</span>
         <em>→ This blocks phishing. What's left is the cookie after login…</em></div>
       <div class="lk good"><div class="yr">Beyond sign-in</div><b>✍️ Sign every request (RFC 9421)</b><span>An open IETF standard, "HTTP Message Signatures", published in 2024. Every request carries a fresh signature from a key you hold, so a copied cookie on its own isn't enough. HID-HOP supports it with a hardware key (chapter 4).</span>
-        <em>→ And the activity log tells you about every sign-in as it happens.</em></div>
+        <em>→ And the activity log reports sign-ins to your phone: at once if the phone has talked to the key in the last five minutes, otherwise at its next sync (chapter 5).</em></div>
     </div>
 
     <h3 style="margin-top:28px">In the news</h3>
@@ -603,9 +603,9 @@
   <section class="ch" id="c5">
     <div class="kicker">Chapter 5</div>
     <h2>The activity log: a key that tells on itself</h2>
-    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Most security keys are silent. I write down every sign-in and tell your phone the moment it happens, so a sign-in you didn't make can't stay hidden.</div></div>
+    <div class="guard"><img src="images/hopguard.png" alt=""><div class="bubble">Most security keys are silent. I write down every sign-in. While your phone has talked to me in the last five minutes, I tell it the moment a sign-in happens; otherwise it catches up the next time it syncs with me, like when you open the app. That way you can spot a sign-in you didn't make.</div></div>
 
-    <p>Every register and sign-in attempt, successful or not, becomes a 47-byte record in the key's flash memory. The firmware stamps the sequence number and time itself, so a malicious request can't forge them. The log deliberately holds <b>no secrets</b>, not even the site's name, only its hash; the phone translates hashes of well-known sites back into names. One test fills the root secret with a marker pattern and scans every record to prove none of it leaks.</p>
+    <p>In the build we tested, every register and sign-in attempt, successful or not, became a 47-byte record in the key's flash memory, laid out below. Newer code, not yet seen on a stick, keeps those 47 bytes and adds 13 bytes of counters (60 in all), and sums up a run of requests made without a press in one entry instead of one record each. The firmware stamps the sequence number and time itself, so a malicious request can't forge them. The log deliberately holds <b>no secrets</b>, not even the site's name, only its hash; the phone translates hashes of well-known sites back into names. One test fills the root secret with a marker pattern and scans every record to prove none of it leaks.</p>
     <div class="bytes">
       <div class="b7" style="flex:3">v<small>1</small></div>
       <div class="b1" style="flex:7">seq #<small>4</small></div>
@@ -640,14 +640,15 @@
       <div class="card">
         <h3>How it reaches you</h3>
         <div class="flow">
-          <div class="st"><i></i><div><span class="who w-hop">key</span>writes the record before answering the browser (best effort: if the write fails, the sign-in still goes through)</div></div>
-          <div class="st"><i></i><div><span class="who w-hop">key</span>pushes it over Bluetooth to the paired phone right away</div></div>
-          <div class="st"><i></i><div><span class="who w-ph">phone</span>notifies "Signed in to github.com", adding "(not approved)" for failures</div></div>
-          <div class="st"><i></i><div><span class="who w-ph">phone</span>if it was away, fetches every missing sequence number when it reconnects</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>writes the record before answering the browser. In the build we tested, a sign-in still went through if that write failed; newer code refuses the sign-in instead, which hasn't been seen on a stick yet</div></div>
+          <div class="st"><i></i><div><span class="who w-hop">key</span>pushes it over Bluetooth to the paired phone at once, if that phone has talked to the key in the last five minutes</div></div>
+          <div class="st"><i></i><div><span class="who w-ph">phone</span>if you turned on "Notify me", shows "Signed in to github.com", adding "(not approved)" for failures</div></div>
+          <div class="st"><i></i><div><span class="who w-ph">phone</span>if it missed the push, reads the records it missed at its next sync, when you open the app or it reconnects (records that already rolled off the key, see below, can't be read)</div></div>
         </div>
       </div>
     </div>
-    <div class="why"><b style="color:var(--p)">Where the log goes next:</b> today it keeps the last 64 records, and if more happen before your phone syncs, the oldest roll off. A strict mode that pauses signing when the log is full is planned, along with switches to turn the log off or clear it after syncing. Today it's built to catch surprise sign-ins quickly; a sealed, tamper-evident log is part of the original design for later.</div>
+    <p style="font-size:14px;color:var(--muted)">Like the rest of the security key, the log is in our test builds only for now: the ready-made build for your own dongle leaves it out, and the app in the App Store today doesn't have it.</p>
+    <div class="why"><b style="color:var(--p)">Where the log goes next:</b> today it keeps the last 64 records, and if more happen before your phone syncs, the oldest roll off. A strict mode that pauses signing when the log is full is planned, along with switches to turn the log off or clear it after syncing. Today it's built so you can catch surprise sign-ins; a sealed, tamper-evident log is part of the original design for later.</div>
   </section>
 
   <!-- 6 -->

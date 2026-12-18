@@ -59,8 +59,9 @@ name: USB HID, FIDO2/CTAP 2.1, WebAuthn and RFC 9421 HTTP message signatures.
 |---|---|---|
 | Keyboard and mouse from the phone over Bluetooth | Seen working on the Raytac dongle and on HID-HOP Pro board 01 | this README |
 | FIDO2 / CTAP 2.1 security key: registration and sign-in in Chrome, PIN, passkeys, credential management | Seen working on the Raytac dongle (2026-11-09); built, not yet seen, on HID-HOP Pro | [docs/FIDO2.md](docs/FIDO2.md) |
-| Sign-in log on the key, pushed to the phone as each sign-in happens | Seen working on the Raytac dongle (2026-11-09) | [docs/audit-log-and-slots.md](docs/audit-log-and-slots.md) |
-| Face ID on the phone as the key's user verification; changing the key's PIN from the phone | Seen working on the Raytac dongle (2026-11-09) | [docs/MILESTONES.md](docs/MILESTONES.md) |
+| Sign-in log on the key, pushed to the phone | Seen working on the Raytac dongle (2026-11-09). Current firmware pushes a sign-in only to a phone that has used the key in the last five minutes; otherwise the phone hears at its next sync | [docs/audit-log-and-slots.md](docs/audit-log-and-slots.md) |
+| Face ID on the phone as the key's user verification | Withdrawn 2026-12-05 (security review: the key took the phone's word that Face ID passed); it had been seen working on the Raytac dongle (2026-11-09) | [docs/FIDO2.md](docs/FIDO2.md), Limits |
+| Changing the key's PIN from the phone | An earlier version seen working on the Raytac dongle (2026-11-09); the current version not yet seen on hardware | [docs/MILESTONES.md](docs/MILESTONES.md) |
 | Continuous request signing (RFC 9421) after one FIDO2 sign-in, with its own key | Seen working on the Raytac dongle (2026-11-09): about 20 ms per signed request in a burst, about 170 ms sustained | [docs/continuous-signing-design.md](docs/continuous-signing-design.md) |
 | HID-HOP Pro (Stick A) board support: signed boot, updates over USB signed by the project, status light, secure element identification | Seen working on board 01 (2026-11-30). Refusal of bad images: built, not yet run on the board. Keys are not in the secure element yet | [docs/USB-UPDATES.md](docs/USB-UPDATES.md), [docs/SECURE-ELEMENT-STATUS.md](docs/SECURE-ELEMENT-STATUS.md) |
 
